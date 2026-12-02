@@ -83,6 +83,9 @@ export type BookingSnapshot = {
   razorpayPaymentId?: string;
   paidAt?: string;
   couponCode?: string;
+  isBookedForOther?: boolean;
+  bookedByName?: string;
+  bookedByMobile?: string;
   pickupDistanceKm?: number;
   estimatedFuelCost?: number;
   estimatedKm?: number;
@@ -511,10 +514,10 @@ export async function fetchWithAuth(url: string, options: RequestInit = {}): Pro
       throw error;
     }
 
-    // Exponential backoff with random jitter ONLY for safe, idempotent GET requests.
-    // NEVER automatically retry POST/PUT/DELETE (payments, bookings, OTPs).
+    // Exponential backoff with random jitter ONLY for transient 5xx gateway errors on safe GETs.
+    // Never retry HTTP 429 (retrying immediately amplifies rate-limit exhaustion) or POST/PUT/DELETE mutations.
     let retryCount = 0;
-    while (isGet && (response.status === 502 || response.status === 503 || response.status === 504 || response.status === 429) && retryCount < 2) {
+    while (isGet && (response.status === 502 || response.status === 503 || response.status === 504) && retryCount < 2) {
       retryCount++;
       const retryAfterHeader = response.headers.get('Retry-After');
       let delayMs = 1000 * Math.pow(1.5, retryCount) + Math.random() * 300;
@@ -527,8 +530,6 @@ export async function fetchWithAuth(url: string, options: RequestInit = {}): Pro
         response = await timedFetch(url, { ...options, headers });
       } catch { }
     }
-
-    response = await normalizeResponse(response);
 
     if (response.status === 401) {
       if (!token) {
@@ -575,12 +576,20 @@ export async function fetchWithAuth(url: string, options: RequestInit = {}): Pro
             throw new Error('Unable to connect to the server. Please check your internet connection and try again.');
           }
           // Force logout
-          await deleteItemAsync('auth_token');
-          await deleteItemAsync('refresh_token');
+          const expiredUserId = await getItemAsync('user_id');
+          await Promise.all([
+            deleteItemAsync('auth_token'),
+            deleteItemAsync('refresh_token'),
+            deleteItemAsync('user_id'),
+          ]);
+          if (walletSnapshotKey) {
+            AsyncStorage.removeItem(walletSnapshotKey).catch(() => {});
+            walletSnapshotKey = null;
+          }
 
-          // Emit global event for Context to log the user out of the UI
+          // Emit global event for Context to log the user out of the UI and purge local PII caches
           const { DeviceEventEmitter } = require('react-native');
-          DeviceEventEmitter.emit('onSessionExpired');
+          DeviceEventEmitter.emit('onSessionExpired', { userId: expiredUserId });
 
           throw new Error('Session expired. Please log in again.');
         } finally {
@@ -604,7 +613,6 @@ export async function fetchWithAuth(url: string, options: RequestInit = {}): Pro
         }
         throw error;
       }
-      response = await normalizeResponse(response);
     }
 
     if (token && response.ok) {
@@ -1361,7 +1369,8 @@ export const API = {
     paymentDetails: { razorpayOrderId?: string; razorpayPaymentId?: string },
     fuelEstimateDetails?: { estimatedKm: number, estimatedFuelCost: number, fuelPriceUsed: number, vehicleMileageUsed: number },
     idempotencyKey?: string,
-    existingQuote?: any
+    existingQuote?: any,
+    bookForOther?: { name: string; mobile: string } | null
   ): Promise<BookingSnapshot> {
     // Reuse existing client-side quote ONLY if it matches the exact current params (fingerprint check);
     // otherwise recompute fresh so a stale car/date/coupon/driver/SawariCash quote is NEVER sent to /bookings/hold.
@@ -1414,9 +1423,12 @@ export const API = {
 
       ...fuelEstimateDetails,
 
-      customerName: customerDetails.name,
-      customerMobile: customerDetails.mobile,
-      customerEmail: customerDetails.email,
+      customerName: bookForOther?.name?.trim() || customerDetails.name,
+      customerMobile: bookForOther?.mobile || customerDetails.mobile,
+      customerEmail: bookForOther ? undefined : customerDetails.email,
+      isBookedForOther: Boolean(bookForOther),
+      bookedByName: bookForOther ? customerDetails.name : undefined,
+      bookedByMobile: bookForOther ? customerDetails.mobile : undefined,
 
       razorpayOrderId: paymentDetails.razorpayOrderId,
       razorpayPaymentId: paymentDetails.razorpayPaymentId,
@@ -1555,6 +1567,14 @@ export const API = {
         couponDiscount: quote.couponDiscount || 0,
         // Self Drive / With Driver: the server then accepts only that price and saves it on the booking for ops.
         driverMode: quote.driverMode,
+        ...(bookForOther
+          ? {
+              bookForOther: {
+                name: bookForOther.name.trim(),
+                mobileNumber: bookForOther.mobile,
+              },
+            }
+          : {}),
       })
     });
     const saved = await response.json().catch(() => ({}));
@@ -1571,6 +1591,13 @@ export const API = {
     }
     snapshot.id = saved.data?._id || snapshot.id;
     snapshot.bookingCode = saved.data?.bookingCode || snapshot.bookingCode;
+    if (saved.data?.isBookedForOther) {
+      snapshot.isBookedForOther = true;
+      snapshot.customerName = saved.data.customerName || snapshot.customerName;
+      snapshot.customerMobile = saved.data.mobileNumber || snapshot.customerMobile;
+      snapshot.bookedByName = saved.data.bookedByName || snapshot.bookedByName;
+      snapshot.bookedByMobile = saved.data.bookedByMobile || snapshot.bookedByMobile;
+    }
     const lockedUntilRaw = saved.data?.lockedUntil || saved.data?.holdExpiresAt;
     const serverNowMs = saved.data?.serverNow ? new Date(saved.data.serverNow).getTime() : NaN;
     const serverLockUntilMs = lockedUntilRaw ? new Date(lockedUntilRaw).getTime() : NaN;
@@ -1924,6 +1951,9 @@ export const API = {
           customerName: b.customerName,
           customerMobile: b.mobileNumber,
           customerEmail: b.customerEmail,
+          isBookedForOther: Boolean(b.isBookedForOther),
+          bookedByName: b.bookedByName,
+          bookedByMobile: b.bookedByMobile,
           destination: b.destination,
           createdAt: b.createdAt,
           cancellationReason: b.cancellationReason,

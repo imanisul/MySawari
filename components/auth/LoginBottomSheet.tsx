@@ -408,7 +408,7 @@ export function LoginBottomSheet({
       setDetectedClipOtp(null);
       return;
     }
-    // Check clipboard immediately on entering OTP step (only while OTP box is still empty)
+    // Check clipboard immediately on entering OTP step and when returning from WhatsApp/SMS.
     if (!otp || otp.trim().length === 0) {
       checkClipboardForOtp();
     }
@@ -416,23 +416,15 @@ export function LoginBottomSheet({
       if (mountedRef.current && (!otp || otp.trim().length === 0)) checkClipboardForOtp();
     }, 400);
 
-    // Gentle 3s polling while waiting with an empty OTP box (avoids native bridge / iOS paste-banner spam)
-    const interval = setInterval(() => {
-      if (mountedRef.current && (!otp || otp.trim().length === 0)) {
-        checkClipboardForOtp();
-      }
-    }, 3000);
-
-    // AppState listener for switching from WhatsApp / SMS back to app (instant catch!)
+    // AppState listener for switching from WhatsApp / SMS back to app (avoids periodic clipboard polling banners)
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && mountedRef.current) {
+      if (state === 'active' && mountedRef.current && (!otp || otp.trim().length === 0)) {
         checkClipboardForOtp();
       }
     });
 
     return () => {
       clearTimeout(timer);
-      clearInterval(interval);
       sub.remove();
     };
   }, [step, loading, otp]);

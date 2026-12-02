@@ -144,6 +144,9 @@ export default function MembershipScreen() {
   // Header art / title rises in once the page has loaded; the sheet follows a beat later.
   const enter = useRef(new Animated.Value(0)).current;
   const sheetEnter = useRef(new Animated.Value(0)).current;
+  // Scrolled past the header: a purple bar holds the status bar area so the page text never runs under the clock.
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const [headerH, setHeaderH] = useState(300);
 
   const fetchMembership = useCallback(async () => {
     setChecking(true);
@@ -340,7 +343,9 @@ export default function MembershipScreen() {
     <BlurHost style={[styles.screen, { backgroundColor: p.page }]}>
       <StatusBar style={lightHeader ? 'dark' : 'light'} />
      <BlurTarget style={{ flex: 1 }}>
-      <ScrollView
+      <Animated.ScrollView
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: ctaSpace + 16 }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={lightHeader ? '#737373' : '#FFFFFF'} progressViewOffset={insets.top} />}
@@ -348,7 +353,7 @@ export default function MembershipScreen() {
         {/* Pulling the page down (iOS bounce) shows more of the header colour instead of a white gap above it. */}
         <View pointerEvents="none" style={{ position: 'absolute', top: -1200, left: 0, right: 0, height: 1200, backgroundColor: headerTop }} />
         {/* ── Header ── */}
-        <LinearGradient colors={[headerTop, headerBottom]} style={{ paddingTop: insets.top + 9, paddingBottom: 24 + (activePlan ? 9 : 32) }}>
+        <LinearGradient onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)} colors={[headerTop, headerBottom]} style={{ paddingTop: insets.top + 9, paddingBottom: 24 + (activePlan ? 9 : 32) }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back"
@@ -413,8 +418,20 @@ export default function MembershipScreen() {
           </View>
           <FaqList items={MEMBERSHIP_FAQS.slice(0, 5)} />
         </Animated.View>
-      </ScrollView>
+      </Animated.ScrollView>
      </BlurTarget>
+
+      <Animated.View
+        pointerEvents="box-none"
+        style={[styles.stickyBar, { height: insets.top + 52, opacity: scrollY.interpolate({ inputRange: [headerH - insets.top - 60, headerH - insets.top - 10], outputRange: [0, 1], extrapolate: 'clamp' }) }]}
+      >
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: headerBottom, paddingTop: insets.top, alignItems: 'center', justifyContent: 'center' }]}>
+          <Text style={styles.stickyTitle} accessibilityRole="header">Membership</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={() => safeBack(router)} style={[styles.back, styles.backDark, styles.stickyBack, { top: insets.top + 10 }]}>
+          <Feather name="chevron-left" size={18} color="#FFFFFF" />
+        </Pressable>
+      </Animated.View>
 
       {/* ── Sticky button: Get {plan} / Upgrade to {plan} (none for Pro members) ── */}
       {showCta && (
@@ -642,6 +659,9 @@ const styles = StyleSheet.create({
   retryText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 14, color: '#FFFFFF' },
 
   // Header
+  stickyBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20 },
+  stickyTitle: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 17, color: '#FFFFFF' },
+  stickyBack: { position: 'absolute', left: 0 },
   back: { marginLeft: 16, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   backDark: { backgroundColor: 'rgba(255,255,255,0.2)' },
   backLight: { backgroundColor: '#F5F5F5', borderWidth: 1, borderColor: '#E5E5E5' },

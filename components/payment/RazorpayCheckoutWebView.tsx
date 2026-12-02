@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, KeyboardAvoidingView, Linking, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { RAZORPAY_PAYMENT_SCHEMES, extractScheme } from '@/utils/safeLinking';
 
 interface RazorpayCheckoutWebViewProps {
   /** If false, the webview remains mounted in memory off-screen (warm) so it opens in sub-milliseconds when needed. */
@@ -203,23 +204,9 @@ export function RazorpayCheckoutWebView({
       return true;
     }
 
-    // Intercept all UPI, intent, and banking deep links on iOS and Android
-    if (
-      lower.startsWith('upi:') ||
-      lower.startsWith('tez:') ||
-      lower.startsWith('gpay:') ||
-      lower.startsWith('phonepe:') ||
-      lower.startsWith('paytmmp:') ||
-      lower.startsWith('paytm:') ||
-      lower.startsWith('bhim:') ||
-      lower.startsWith('credpay:') ||
-      lower.startsWith('cred:') ||
-      lower.startsWith('whatsapp:') ||
-      lower.startsWith('amazonpay:') ||
-      lower.startsWith('payzapp:') ||
-      lower.startsWith('mobikwik:') ||
-      lower.startsWith('ppe:')
-    ) {
+    // Intercept only explicitly allowlisted UPI and payment app deep links on iOS and Android
+    const scheme = extractScheme(url);
+    if (scheme && RAZORPAY_PAYMENT_SCHEMES.has(scheme)) {
       Linking.openURL(url).catch((err) => {
         if (__DEV__) console.warn('Could not open UPI URL:', url, err);
       });
@@ -229,26 +216,19 @@ export function RazorpayCheckoutWebView({
     if (lower.startsWith('intent://')) {
       if (Platform.OS === 'android') {
         try {
-          const schemeMatch = url.match(/scheme=([^;]+)/);
-          if (schemeMatch && schemeMatch[1]) {
-            const rawUrl = url.split('#Intent')[0].replace(/intent:\/\//i, `${schemeMatch[1]}://`);
-            Linking.openURL(rawUrl).catch(() => {
-              Linking.openURL(url).catch(() => {});
-            });
-          } else {
-            Linking.openURL(url).catch(() => {});
+          const schemeMatch = url.match(/scheme=([^;]+)/i);
+          const intentScheme = schemeMatch?.[1]?.trim().toLowerCase();
+          if (intentScheme && RAZORPAY_PAYMENT_SCHEMES.has(intentScheme)) {
+            const rawUrl = url.split('#Intent')[0].replace(/^intent:\/\//i, `${intentScheme}://`);
+            Linking.openURL(rawUrl).catch(() => {});
           }
-        } catch {
-          Linking.openURL(url).catch(() => {});
-        }
+        } catch {}
       }
       return false;
     }
 
-    // Any other custom non-http(s) deep link
-    Linking.openURL(url).catch((err) => {
-      if (__DEV__) console.warn('Could not launch custom link:', url, err);
-    });
+    // Block unrecognized custom schemes instead of forwarding arbitrary URLs to Linking.openURL
+    if (__DEV__) console.warn('[RazorpayCheckout] Blocked non-allowlisted URL scheme:', scheme);
     return false;
   };
 
@@ -274,6 +254,10 @@ export function RazorpayCheckoutWebView({
           onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
           userAgent={Platform.OS === 'ios' ? IOS_SAFARI_USER_AGENT : undefined}
           allowsBackForwardNavigationGestures={false}
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          mixedContentMode="never"
           javaScriptEnabled={true}
           domStorageEnabled={true}
           cacheEnabled={true}

@@ -34,7 +34,7 @@ export function MembershipRatingModal({
       onClose();
       await requestStoreReview();
     } catch (err) {
-      console.warn('[MembershipRatingModal] Rating review error:', err);
+      if (__DEV__) console.warn('[MembershipRatingModal] Rating review error:', err);
       onClose();
     } finally {
       setSubmitting(false);
@@ -46,7 +46,7 @@ export function MembershipRatingModal({
     try {
       await recordMembershipRatingAction(customerId, 'dismissed');
     } catch (err) {
-      console.warn('[MembershipRatingModal] Dismiss error:', err);
+      if (__DEV__) console.warn('[MembershipRatingModal] Dismiss error:', err);
     } finally {
       onClose();
     }

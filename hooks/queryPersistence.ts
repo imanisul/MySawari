@@ -12,7 +12,47 @@ let userId: string | null = null;
 let unsubscribe: (() => void) | null = null;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-const slot = (root: string) => `@qcache_${userId}_${root}`;
+const slot = (root: string, uid: string | null = userId) => `@qcache_${uid}_${root}`;
+
+/** Strips PII and payment/bank details before writing cached queries to unencrypted AsyncStorage. */
+function sanitizeQueryData(root: string, data: any): any {
+  if (root !== 'bookings' || !Array.isArray(data)) return data;
+  return data.map((booking: any) => {
+    if (!booking || typeof booking !== 'object') return booking;
+    const {
+      customerMobile: _mobile,
+      customerEmail: _email,
+      razorpayOrderId: _rzpOrder,
+      razorpayPaymentId: _rzpPay,
+      pendingRefund,
+      handoverOtp,
+      ...rest
+    } = booking;
+
+    const clean: any = { ...rest };
+    if (pendingRefund && typeof pendingRefund === 'object') {
+      const {
+        upiId: _upi,
+        accountDetails: _acct,
+        transactionReference: _txRef,
+        ...safeRefund
+      } = pendingRefund;
+      clean.pendingRefund = safeRefund;
+    }
+    // Keep handover OTP offline only while pickup handover is still pending/confirmed.
+    const statusUpper = String(booking.status || '').toUpperCase();
+    const otpStatus = String(handoverOtp?.status || '').toUpperCase();
+    if (
+      handoverOtp &&
+      (statusUpper === 'CONFIRMED' || statusUpper === 'PENDING') &&
+      otpStatus !== 'VERIFIED' &&
+      otpStatus !== 'BYPASSED'
+    ) {
+      clean.handoverOtp = handoverOtp;
+    }
+    return clean;
+  });
+}
 
 /** Puts this customer's saved lists into the cache, marked stale so each refreshes straight away. */
 export async function hydrateUserQueries(client: QueryClient, uid: string): Promise<void> {
@@ -41,16 +81,19 @@ export function startQueryPersistence(client: QueryClient, uid: string) {
     clearTimeout(timers.get(root));
     timers.set(root, setTimeout(() => {
       timers.delete(root);
-      if (userId) AsyncStorage.setItem(slot(root), JSON.stringify({ key: query.queryKey, data: query.state.data })).catch(() => {});
+      if (userId) {
+        const sanitized = sanitizeQueryData(root, query.state.data);
+        AsyncStorage.setItem(slot(root), JSON.stringify({ key: query.queryKey, data: sanitized })).catch(() => {});
+      }
     }, 400));
   });
 }
 
-/** Stops saving and deletes this customer's saved lists (logout). */
-export function clearQueryPersistence() {
-  const uid = userId;
+/** Stops saving and deletes this customer's saved lists (logout / session expiry). */
+export function clearQueryPersistence(explicitUid?: string) {
+  const uid = explicitUid || userId;
   stopQueryPersistence();
-  if (uid) AsyncStorage.multiRemove(USER_QUERIES.map((root) => `@qcache_${uid}_${root}`)).catch(() => {});
+  if (uid) AsyncStorage.multiRemove(USER_QUERIES.map((root) => slot(root, uid))).catch(() => {});
 }
 
 function stopQueryPersistence() {

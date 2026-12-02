@@ -92,8 +92,8 @@ export const vehiclesQueryOptions = {
       throw err;
     }
   },
-  staleTime: 5 * 1000, // quick stale time so bookings reflect in real time
-  refetchInterval: 10 * 1000, // live polling keeps vehicle availability in real time
+  staleTime: 10 * 1000, // align closer to backend 15s CDN cache while useLiveCar keeps active checkout at 10s
+  refetchInterval: 20 * 1000, // live polling keeps catalog current without double-hitting 15s cache
   // Availability is worked out against the clock at render time. With React Query's default sharing, an unchanged
   // server answer kept the old list object, nothing re-rendered, and a car whose trip had just ended kept saying
   // "Available from …" until the app was reloaded. A new list on every poll re-checks it against the time now.

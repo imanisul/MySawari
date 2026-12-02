@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { API } from '@/services/backend/api';
+import { openSafeUrl } from '@/utils/safeLinking';
 import { useSawari } from '@/context/SawariContext';
 import type { LocationResult } from '@/utils/sawari';
 import { saveAddress, replaceSavedAddress } from '@/utils/savedAddresses';
@@ -332,15 +333,35 @@ export default function AddressConfirmScreen() {
           <WebView
             ref={web}
             source={source}
-            originWhitelist={['*']}
+            originWhitelist={['https://*', 'about:blank']}
             style={StyleSheet.absoluteFill}
+            allowFileAccess={false}
+            allowFileAccessFromFileURLs={false}
+            allowUniversalAccessFromFileURLs={false}
+            mixedContentMode="never"
+            onShouldStartLoadWithRequest={(req) => {
+              const url = req?.url || '';
+              if (url === 'about:blank' || url.startsWith('https://mysawari.local')) return true;
+              if (url.startsWith('https://')) {
+                openSafeUrl(url).catch(() => {});
+              }
+              return false;
+            }}
             onMessage={(e) => {
               try {
                 const m = JSON.parse(e.nativeEvent.data);
                 if (m.type === 'ready') setMapReady(true);
                 else if (m.type === 'failed') setMapFailed(true);
                 else if (m.type === 'move') setMoving(true);
-                else if (m.type === 'center') onCenter(m.lat, m.lng, m.zoom);
+                else if (
+                  m.type === 'center' &&
+                  Number.isFinite(m.lat) &&
+                  Number.isFinite(m.lng) &&
+                  Math.abs(m.lat) <= 90 &&
+                  Math.abs(m.lng) <= 180
+                ) {
+                  onCenter(m.lat, m.lng, Number.isFinite(m.zoom) ? m.zoom : 16);
+                }
               } catch {}
             }}
             onError={() => setMapFailed(true)}

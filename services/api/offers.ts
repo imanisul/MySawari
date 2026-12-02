@@ -118,8 +118,8 @@ export const offersQueryOptions = {
     prefetchOfferImages(offers);
     return offers;
   },
-  staleTime: 20 * 1000,
-  refetchInterval: 20 * 1000,
+  staleTime: 30 * 1000,
+  refetchInterval: 45 * 1000,
   refetchOnWindowFocus: true,
 };
 
@@ -394,7 +394,7 @@ export const nextFlashSaleQueryOptions = {
     }
   },
   staleTime: 60 * 1000,
-  refetchInterval: 60 * 1000,
+  refetchInterval: 120 * 1000,
 };
 
 export async function fetchExclusiveOffers(): Promise<ExclusiveOffer[]> {
@@ -423,7 +423,7 @@ export async function fetchExclusiveOffers(): Promise<ExclusiveOffer[]> {
       return [];
     }
   } catch (e) {
-    if (!isOfflineError(e)) console.warn('[Offers] Failed to fetch exclusive offers:', e); // offline is expected
+    if (__DEV__ && !isOfflineError(e)) console.warn('[Offers] Failed to fetch exclusive offers:', e); // offline is expected
   }
 
   try {

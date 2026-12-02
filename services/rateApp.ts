@@ -31,7 +31,7 @@ export async function recordMembershipRatingAction(
   try {
     await AsyncStorage.setItem(`${STORAGE_KEY_PREFIX}${customerId}`, action);
   } catch (err) {
-    console.warn('[RateApp] Failed to save rating prompt state:', err);
+    if (__DEV__) console.warn('[RateApp] Failed to save rating prompt state:', err);
   }
 }
 

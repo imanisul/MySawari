@@ -45,6 +45,9 @@ export default function ConfirmationScreen() {
   const { data: allBookings } = useQuery(bookingsQueryOptions);
   const matched = (allBookings || []).find((x) => (b?.id && x.id === b.id) || (b?.bookingCode && x.bookingCode === b.bookingCode));
   const effective = matched ? { ...b, ...matched } : b;
+  const isBookedForOther = Boolean(effective?.isBookedForOther || b?.isBookedForOther);
+  const riderName = effective?.customerName || b?.customerName || '';
+  const riderMobile = String(effective?.customerMobile || (effective as any)?.mobileNumber || b?.customerMobile || '').replace(/\D/g, '').slice(-10);
 
   React.useEffect(() => {
     const hasMembershipPurchase = Boolean(
@@ -116,7 +119,11 @@ export default function ConfirmationScreen() {
         </Animated.View>
         <Animated.View style={riseStyle}>
           <Text style={[styles.title, { color: p.fg }]} accessibilityRole="header">Your car is booked!</Text>
-          <Text style={[styles.sub, { color: p.sub }]}>Your booking is confirmed. Get ready to hit the road!</Text>
+          <Text style={[styles.sub, { color: p.sub }]}>
+            {isBookedForOther
+              ? `Booked for ${riderName || 'customer'}${riderMobile ? ` (+91 ${riderMobile})` : ''}. WhatsApp confirmation sent to their number.`
+              : 'Your booking is confirmed. Get ready to hit the road!'}
+          </Text>
 
           <Pressable onPress={openBooking} style={[styles.idPill, { backgroundColor: p.summary, borderColor: p.deliveryBorder }]} accessibilityRole="button" accessibilityLabel={`Booking ID ${displayId}`}>
             <Text style={[styles.idText, { color: p.navy }]} selectable>Booking ID: {displayId}</Text>

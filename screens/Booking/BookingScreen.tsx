@@ -30,6 +30,7 @@ import { MembershipSavedPopup, MembershipCelebration } from '@/components/vehicl
 import { DesignToggle } from '@/components/profile/ProfileParts';
 import { CouponNotApplicableModal } from '@/components/common/CouponNotApplicableModal';
 import { LoginBottomSheet } from '@/components';
+import { BookForOtherModal } from '@/components/referral/BookForOtherModal';
 
 /**
  * "Payment Option" (Figma): opened by Book Now on the car page. Review the car and trip, choose pickup /
@@ -89,8 +90,9 @@ export default function BookingScreen() {
     mode, setMode, selectedCar, selectCar, pickup, dropoff, returnAddress, isDeliveryRequested, setIsDeliveryRequested,
     deliveryMode, setDeliveryMode, dateRange, pickupTime, returnTime, customer, isAuthenticated,
     applyCoupon, appliedCouponCode, isDealCoupon, sawariCash, sawariCashToApply, applySawariCash, membership,
-    planToBuy, setPlanToBuy,
+    planToBuy, setPlanToBuy, bookForOther, setBookForOther,
   } = useSawari();
+  const [showBookOtherModal, setShowBookOtherModal] = useState(false);
   const { pricingQuote, isQuoteLoading, refreshQuote } = useQuote();
   // Skeleton for a moment on open (and while the first price is being fetched), then the page fades in.
   const [opened, setOpened] = useState(false);
@@ -170,12 +172,13 @@ export default function BookingScreen() {
 
   useEffect(() => {
     // A plausible full number, settled briefly, so a lead isn't sent per keystroke.
-    if (!selectedCar || !/^\d{10}$/.test(customer?.mobile || '')) return;
+    // Skip lead tracking while booking for someone else so the friend isn't nudged prematurely.
+    if (!selectedCar || bookForOther || !/^\d{10}$/.test(customer?.mobile || '')) return;
     const timer = setTimeout(() => {
       API.trackLead({ mobileNumber: customer.mobile, customerName: customer.name, vehicleId: selectedCar.id, vehicleName: selectedCar.name, lastPageVisited: 'checkout' });
     }, 600);
     return () => clearTimeout(timer);
-  }, [customer?.mobile, selectedCar?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [customer?.mobile, selectedCar?.id, bookForOther]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A pickup/drop address is only needed when that service is chosen; picking up at the hub needs none.
   const deliverPickup = isDeliveryRequested && (deliveryMode === 'delivery' || deliveryMode === 'both');
@@ -375,6 +378,21 @@ export default function BookingScreen() {
       ]);
       return;
     }
+    if (bookForOther) {
+      const otherName = String(bookForOther.name || '').trim();
+      const otherMobile = String(bookForOther.mobile || '').replace(/\D/g, '').slice(-10);
+      if (otherName.length < 2 || !/^[6-9]\d{9}$/.test(otherMobile)) {
+        setShowBookOtherModal(true);
+        return;
+      }
+      if (otherMobile === mobile10) {
+        Alert.alert('Check Customer Number', "You entered your own mobile number. Please update the customer's number or book directly for yourself.", [
+          { text: 'Edit Details', onPress: () => setShowBookOtherModal(true) },
+          { text: 'Book for Myself', onPress: () => setBookForOther(null) },
+        ]);
+        return;
+      }
+    }
     if (!pricingQuote || isQuoteLoading) {
       // Price still being worked out: wait for it, then continue to payment automatically.
       setWaitingForPrice(true);
@@ -425,21 +443,21 @@ export default function BookingScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <BlurHost style={[styles.screen, { backgroundColor: p.page }]}>
           <BlurTargetView ref={blurTarget} style={{ flex: 1 }}>
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: 260 + insets.bottom }]}>
-              {/* Header */}
-              <View style={styles.header}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack(router)} hitSlop={8} style={[styles.circle, { backgroundColor: p.iconBg }]}>
-                  <Feather name="chevron-left" size={18} color={p.sub} />
-                </Pressable>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.headerTitle, { color: p.fg }]}>Payment Option</Text>
-                  <Text style={[styles.headerSub, { color: p.sub }]}>Secure & encrypted payment</Text>
-                </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="Booking policies" onPress={() => router.push('/terms')} hitSlop={8} style={[styles.circle, { backgroundColor: p.iconBg }]}>
-                  <Feather name="info" size={16} color={p.sub} />
-                </Pressable>
+            {/* Header: fixed above the scroll, so page content never runs under the status bar. */}
+            <View style={[styles.header, styles.fixedHeader, { paddingTop: insets.top + 8, backgroundColor: p.page }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack(router)} hitSlop={8} style={[styles.circle, { backgroundColor: p.iconBg }]}>
+                <Feather name="chevron-left" size={18} color={p.sub} />
+              </Pressable>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.headerTitle, { color: p.fg }]}>Payment Option</Text>
+                <Text style={[styles.headerSub, { color: p.sub }]}>Secure & encrypted payment</Text>
               </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Booking policies" onPress={() => router.push('/terms')} hitSlop={8} style={[styles.circle, { backgroundColor: p.iconBg }]}>
+                <Feather name="info" size={16} color={p.sub} />
+              </Pressable>
+            </View>
 
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, { paddingTop: 2, paddingBottom: 260 + insets.bottom }]}>
               {/* Live 2-min lock status / anti-double-booking notice */}
               {/* Checkout lock timer, always visible, time only. Another customer is paying → their server lock counting
                   down (to holdExpiresAt). Otherwise the full 02:00 your own lock gets when you tap Pay; the server starts it
@@ -491,6 +509,40 @@ export default function BookingScreen() {
                   )}
                 </View>
               </View>
+
+              {!!bookForOther && (
+                <View style={[styles.bookOtherBanner, { backgroundColor: p.purpleBg, borderColor: p.purpleBorder }]}>
+                  <View style={[styles.bookOtherIcon, { backgroundColor: p.navy }]}>
+                    <Feather name="user-plus" size={16} color="#FFFFFF" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.bookOtherTitle, { color: p.fg }]} numberOfLines={1}>
+                      Booking for {bookForOther.name}
+                    </Text>
+                    <Text style={[styles.bookOtherSub, { color: p.sub }]} numberOfLines={2}>
+                      +91 {bookForOther.mobile} • WhatsApp confirmation goes to them
+                    </Text>
+                  </View>
+                  <View style={styles.bookOtherActions}>
+                    <Pressable
+                      onPress={() => { Haptics.selectionAsync(); setShowBookOtherModal(true); }}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel="Edit customer details"
+                    >
+                      <Text style={[styles.bookOtherLink, { color: p.navy }]}>Edit</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => { Haptics.selectionAsync(); setBookForOther(null); }}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel="Book for myself instead"
+                    >
+                      <Text style={[styles.bookOtherLink, { color: p.muted }]}>Self</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
 
               {/* Rental duration */}
               <Pressable
@@ -789,6 +841,21 @@ export default function BookingScreen() {
                 : undefined
             }
           />
+          <BookForOtherModal
+            visible={showBookOtherModal}
+            initialValue={bookForOther}
+            ownMobile={customer?.mobile}
+            confirmLabel="Save Customer Details"
+            onClose={() => setShowBookOtherModal(false)}
+            onSave={(recipient) => {
+              setBookForOther(recipient);
+              setShowBookOtherModal(false);
+            }}
+            onClear={() => {
+              setBookForOther(null);
+              setShowBookOtherModal(false);
+            }}
+          />
         </BlurHost>
       </KeyboardAvoidingView>
     </BlurTargetProvider>
@@ -800,6 +867,7 @@ const styles = StyleSheet.create({
   viewAll: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 12.5, marginTop: 12 },
   screen: { flex: 1 },
   content: { paddingHorizontal: 16 },
+  fixedHeader: { paddingHorizontal: 16, paddingBottom: 12, marginBottom: 0, zIndex: 2 },
 
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
   circle: { width: 32, height: 32, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
@@ -819,6 +887,12 @@ const styles = StyleSheet.create({
   carStrike: { fontFamily: FONT.medium, fontSize: 13, textDecorationLine: 'line-through' },
 
   duration: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 16 },
+  bookOtherBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, padding: 11, marginTop: 12 },
+  bookOtherIcon: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  bookOtherTitle: { fontFamily: FONT.semibold, fontSize: 13, lineHeight: 18 },
+  bookOtherSub: { fontFamily: FONT.medium, fontSize: 11, lineHeight: 15.5, marginTop: 1 },
+  bookOtherActions: { alignItems: 'flex-end', gap: 4, paddingLeft: 4 },
+  bookOtherLink: { fontFamily: FONT.semibold, fontSize: 11.5 },
   durationTitle: { fontFamily: FONT.semibold, fontSize: 13, lineHeight: 20 },
   durationSub: { fontFamily: FONT.medium, fontSize: 11, lineHeight: 16 },
   edit: { flexDirection: 'row', alignItems: 'center', gap: 2 },

@@ -10,7 +10,7 @@ import { useDetailsPalette, DetailsPalette } from '@/components/vehicle/details/
 
 type Point = string | { text: string; sub: string[] };
 type Clause = { title: string; points: Point[]; note?: string };
-export type PolicyKey = 'terms' | 'privacy' | 'cancellation' | 'consent' | 'grievance';
+export type PolicyKey = 'terms' | 'privacy' | 'cancellation' | 'consent' | 'grievance' | 'referral';
 type Policy = { key: PolicyKey; title: string; clauses: Clause[] };
 
 const TERMS_CLAUSES: Clause[] = [
@@ -532,12 +532,35 @@ const GRIEVANCE_CLAUSES: Clause[] = [
   },
 ];
 
+const REFERRAL_CLAUSES: Clause[] = [
+  { title: "Eligibility", points: ["The Refer & Earn programme is available to registered customers who refer new customers to our platform using their unique referral code or link."] },
+  { title: "New Customers Only", points: ["Referral bonuses are applicable only when the referred person is a genuinely new customer who does not already exist in our customer database."] },
+  { title: "Existing Customer Exclusion", points: ["Referring an existing customer will not qualify for any referral bonus, irrespective of whether the customer has previously completed a booking or registered through the app, website, or any offline channel."] },
+  { title: "Customer Verification", points: ["If the referred customer's mobile number, email address, or verified customer identity already exists in our database before the referral, the referral will be considered invalid, and no referral bonus will be credited."] },
+  { title: "First-Time App Installation", points: ["Existing customers who download or register on the app for the first time will not be considered new customers for referral purposes."] },
+  { title: "Successful Ride Completion", points: ["The referrer will earn the referral commission only after the referred customer successfully completes an eligible ride, returns the vehicle, and settles all applicable outstanding payments."] },
+  { title: "Pending Referral Commission", points: ["Referral commission will remain in pending status until the referred customer's eligible ride is successfully completed and verified. Booking confirmation or advance payment alone does not qualify for referral earnings."] },
+  { title: "Bank Withdrawal", points: ["Referral earnings can be withdrawn directly to the referrer's verified bank account only after the eligible ride has been successfully completed and the referral commission has been approved and credited to the referrer's available balance."] },
+  { title: "Withdrawal Verification", points: ["Customers must provide valid bank account details and complete any applicable identity verification requirements before requesting a withdrawal."] },
+  { title: "Referral Commission Revision", points: ["The company reserves the right to increase, decrease, revise, or discontinue referral commission rates, bonus amounts, reward percentages, and associated benefits from time to time at its discretion, subject to applicable laws."] },
+  { title: "Applicable Commission Rate", points: ["Revised commission rates and referral benefits will apply from their respective effective dates. Customers are advised to check the latest commission rates displayed in the app. Changes will not affect rewards already validly earned."] },
+  { title: "Referral Code", points: ["The referred customer must use a valid referral code or link during their initial registration. Referral codes cannot be applied retrospectively."] },
+  { title: "Self-Referral", points: ["Customers are not permitted to refer themselves using alternative mobile numbers, email addresses, or accounts."] },
+  { title: "Duplicate Referrals", points: ["Each new customer can qualify for a referral reward only once. Multiple referral claims for the same customer will not be accepted."] },
+  { title: "Cancelled or Refunded Bookings", points: ["Cancelled, incomplete, fraudulent, or fully refunded bookings will not qualify for referral commission."] },
+  { title: "Fraud and Misuse", points: ["Any fraudulent activity, creation of duplicate accounts, manipulation, or misuse of the referral programme may result in disqualification, withholding of affected withdrawals, or reversal of improperly credited referral earnings."] },
+  { title: "Reward Verification", points: ["The company reserves the right to verify customer details, booking records, ride completion, payment status, and referral eligibility before approving referral commission or processing withdrawals."] },
+  { title: "Programme Modification", points: ["The company reserves the right to modify, suspend, or discontinue the Refer & Earn programme, including its commission rates, withdrawal conditions, eligibility criteria, and terms and conditions, subject to applicable laws and previously earned valid rewards."] },
+  { title: "Acceptance of Terms", points: ["By participating in the Refer & Earn programme, customers agree to these terms and conditions."] },
+];
+
 export const POLICIES: Policy[] = [
   { key: 'terms', title: 'Terms & Conditions', clauses: TERMS_CLAUSES },
   { key: 'privacy', title: 'Privacy Policy', clauses: PRIVACY_CLAUSES },
   { key: 'cancellation', title: 'Cancellation & Refund Policy', clauses: CANCELLATION_CLAUSES },
   { key: 'consent', title: 'User Consent & App Permissions Policy', clauses: CONSENT_CLAUSES },
   { key: 'grievance', title: 'Grievance Redressal Policy', clauses: GRIEVANCE_CLAUSES },
+  { key: 'referral', title: 'Refer & Earn – Terms & Conditions', clauses: REFERRAL_CLAUSES },
 ];
 
 

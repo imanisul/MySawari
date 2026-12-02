@@ -19,6 +19,7 @@ import { Car, carTitle, getAvailability, bestFor, splitDateRange } from '@/utils
 import { useSawari } from '@/context/SawariContext';
 import { SOCIAL_LINKS } from '@/constants/social';
 import { openStorePage } from '@/services/rateApp';
+import { openSafeUrl } from '@/utils/safeLinking';
 import LowestPriceIcon from '@/assets/images/benefit_lowest_price.png';
 import UnlimitedKmIcon from '@/assets/images/benefit_unlimited_km.png';
 import WellMaintainedIcon from '@/assets/images/benefit_well_maintained.png';
@@ -332,7 +333,9 @@ export function HomeHero({ topInset, city, onCityPress, sawariCash, onWallet, fr
 
     // 1. External website destination
     if (s.destinationType === 'external' && s.destinationUrl) {
-      Linking.openURL(s.destinationUrl).catch(() => {
+      openSafeUrl(s.destinationUrl).then((ok) => {
+        if (!ok) Alert.alert('Could Not Open Link', 'This link is not valid or supported.');
+      }).catch(() => {
         Alert.alert('Could Not Open Link', `Unable to open: ${s.destinationUrl}`);
       });
       return;
@@ -721,7 +724,7 @@ export function HomePromoBanner({ position = 'middle' }: { position?: 'middle' |
     Haptics.selectionAsync();
 
     if (b.destinationType === 'external' && b.destinationUrl) {
-      Linking.openURL(b.destinationUrl).catch(() => { });
+      openSafeUrl(b.destinationUrl).catch(() => {});
       return;
     }
     if ((b.destinationType === 'vehicle' || !b.destinationType) && b.vehicleId) {

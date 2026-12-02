@@ -18,6 +18,7 @@ import { useDetailsPalette } from '@/components/vehicle/details/detailsPalette';
 import { FaqList } from '@/components/vehicle/details/CarDetailsSections';
 import { PF } from '@/components/profile/ProfileParts';
 import { usePartnerQRs } from '@/utils/referrals';
+import { BookForOtherModal } from '@/components/referral/BookForOtherModal';
 
 const PURPLE = '#6B5AED';
 
@@ -48,7 +49,7 @@ export default function ReferEarnScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { customer, isAuthenticated, updateCustomer } = useSawari();
+  const { customer, isAuthenticated, updateCustomer, bookForOther, setBookForOther } = useSawari();
   const { data: partnerQRs = [] } = usePartnerQRs(true);
   const [selectedQRIndex, setSelectedQRIndex] = useState(0);
   const activeQR = partnerQRs[selectedQRIndex] || partnerQRs[0];
@@ -56,6 +57,7 @@ export default function ReferEarnScreen() {
   const [copied, setCopied] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
+  const [showBookForOtherModal, setShowBookForOtherModal] = useState(false);
 
   useEffect(() => {
     API.getAppConfig().then(setConfig).catch(() => { });
@@ -259,6 +261,41 @@ export default function ReferEarnScreen() {
               ))}
             </View>
 
+            {/* ── Book for Someone Else ── */}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                Haptics.selectionAsync();
+                if (!isAuthenticated) {
+                  setShowLogin(true);
+                  return;
+                }
+                setShowBookForOtherModal(true);
+              }}
+              style={({ pressed }) => [
+                styles.bookOtherCard,
+                { backgroundColor: p.purpleBg, borderColor: p.purpleBorder },
+                pressed && { opacity: 0.88 },
+              ]}
+            >
+              <View style={[styles.bookOtherIcon, { backgroundColor: PURPLE }]}>
+                <Feather name="user-plus" size={18} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={styles.bookOtherTitleRow}>
+                  <Text style={[styles.bookOtherTitle, { color: p.fg }]} numberOfLines={1}>
+                    {bookForOther ? `Booking for ${bookForOther.name}` : 'Book for Someone Else'}
+                  </Text>
+                </View>
+                <Text style={[styles.bookOtherSub, { color: p.sub }]} numberOfLines={2}>
+                  {bookForOther
+                    ? `+91 ${bookForOther.mobile} • Tap to edit rider or pick a car`
+                    : 'Reserve & pay for a friend — WhatsApp details go to their number'}
+                </Text>
+              </View>
+              <Feather name="chevron-right" size={18} color={PURPLE} />
+            </Pressable>
+
             {/* ── History ── */}
             <Pressable
               accessibilityRole="button"
@@ -269,6 +306,19 @@ export default function ReferEarnScreen() {
                 <MaterialCommunityIcons name="history" size={19} color={p.fg} />
               </View>
               <Text style={[styles.historyText, { color: p.fg }]}>See your referral history</Text>
+              <Feather name="chevron-right" size={18} color={p.sub} />
+            </Pressable>
+
+            {/* ── Terms & Conditions ── */}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => { Haptics.selectionAsync(); router.push('/referral-terms' as any); }}
+              style={({ pressed }) => [styles.history, { borderColor: p.border, marginTop: 12 }, pressed && { backgroundColor: p.soft }]}
+            >
+              <View style={[styles.historyIcon, { backgroundColor: p.iconBg }]}>
+                <Feather name="file-text" size={17} color={p.fg} />
+              </View>
+              <Text style={[styles.historyText, { color: p.fg }]}>Terms & Conditions</Text>
               <Feather name="chevron-right" size={18} color={p.sub} />
             </Pressable>
 
@@ -432,6 +482,21 @@ export default function ReferEarnScreen() {
       )}
 
       <LoginBottomSheet visible={showLogin} onClose={() => setShowLogin(false)} />
+      <BookForOtherModal
+        visible={showBookForOtherModal}
+        initialValue={bookForOther}
+        ownMobile={customer?.mobile}
+        onClose={() => setShowBookForOtherModal(false)}
+        onSave={(recipient) => {
+          setBookForOther(recipient);
+          setShowBookForOtherModal(false);
+          router.push('/explore');
+        }}
+        onClear={() => {
+          setBookForOther(null);
+          setShowBookForOtherModal(false);
+        }}
+      />
     </BlurHost>
   );
 }
@@ -483,7 +548,12 @@ const styles = StyleSheet.create({
   howSub: { fontFamily: PF.medium, fontSize: 11, lineHeight: 17 },
   // TODO: Match Figma history row: 12px/10px padding, 8px radius, and 15px SemiBold label (currently fixed 57px height,
   // 10px radius, and 16px Medium label).
-  history: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, minHeight: 57, paddingHorizontal: 12, marginTop: 17 },
+  bookOtherCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 12, marginTop: 14 },
+  bookOtherIcon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  bookOtherTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  bookOtherTitle: { fontFamily: PF.semibold, fontSize: 15, lineHeight: 20, flexShrink: 1 },
+  bookOtherSub: { fontFamily: PF.medium, fontSize: 11.5, lineHeight: 16, marginTop: 2 },
+  history: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, minHeight: 57, paddingHorizontal: 12, marginTop: 12 },
   historyIcon: { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   historyText: { flex: 1, fontFamily: PF.medium, fontSize: 16 },
   // TODO: Match Figma FAQ title: 15px SemiBold and 8px section padding (currently 16px Medium and 20px top margin).

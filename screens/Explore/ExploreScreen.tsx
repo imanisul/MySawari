@@ -20,6 +20,7 @@ import { useBottomNavHeight } from '@/hooks/useBottomNavHeight';
 import { useHideSupportWhileScrolling } from '@/hooks/useSupportFab';
 import { SortArrowsIcon, FunnelIcon } from '@/components/common/FilterIcons';
 import { useDetailsPalette } from '@/components/vehicle/details/detailsPalette';
+import { BookForOtherModal } from '@/components/referral/BookForOtherModal';
 
 /**
  * Explore (Figma "Explore"): title, "Search cars and bike" with the filter button, quick filter chips
@@ -39,7 +40,8 @@ export default function ExploreScreen() {
   const scrollHandlers = useHideSupportWhileScrolling();
   const queryClient = useQueryClient();
   // Cars or bikes, as chosen on Home.
-  const { setBookingSource, vehicleType: homeType, setVehicleType, setDropoff, setDates, dateRange, duration, pickupTime, returnTime } = useSawari();
+  const { setBookingSource, vehicleType: homeType, setVehicleType, setDropoff, setDates, dateRange, duration, pickupTime, returnTime, customer, bookForOther, setBookForOther } = useSawari();
+  const [showBookOtherModal, setShowBookOtherModal] = useState(false);
   const isBike = homeType === 'bike';
   const CHIPS = chipsFor(isBike);
 
@@ -295,6 +297,31 @@ export default function ExploreScreen() {
           )}
           <Text style={[styles.title, { color: p.fg }]}>Explore</Text>
         </View>
+        {!!bookForOther && (
+          <View style={[styles.bookOtherStrip, { backgroundColor: p.purpleBg, borderColor: p.purpleBorder }]}>
+            <Feather name="user-plus" size={14} color={p.navy} />
+            <Text style={[styles.bookOtherStripText, { color: p.fg }]} numberOfLines={1}>
+              Booking for <Text style={{ fontFamily: 'PlusJakartaSans_700Bold' }}>{bookForOther.name}</Text> (+91 {bookForOther.mobile})
+            </Text>
+            <Pressable
+              onPress={() => { Haptics.selectionAsync(); setShowBookOtherModal(true); }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Edit customer details"
+            >
+              <Text style={[styles.bookOtherEditText, { color: p.navy }]}>Edit</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => { Haptics.selectionAsync(); setBookForOther(null); }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel booking for someone else"
+              style={styles.bookOtherClose}
+            >
+              <Feather name="x" size={14} color={p.muted} />
+            </Pressable>
+          </View>
+        )}
         {bar}
       </View>
       <FlatList
@@ -328,6 +355,21 @@ export default function ExploreScreen() {
         onApply={setFilters}
       />
       <SortSheet visible={showSortSheet} onClose={() => setShowSortSheet(false)} value={sort} onApply={(v) => { setSort(v); toFirstCar(); }} />
+      <BookForOtherModal
+        visible={showBookOtherModal}
+        initialValue={bookForOther}
+        ownMobile={customer?.mobile}
+        confirmLabel="Save Customer Details"
+        onClose={() => setShowBookOtherModal(false)}
+        onSave={(recipient) => {
+          setBookForOther(recipient);
+          setShowBookOtherModal(false);
+        }}
+        onClear={() => {
+          setBookForOther(null);
+          setShowBookOtherModal(false);
+        }}
+      />
     </Page>
   );
 }
@@ -361,4 +403,27 @@ const styles = StyleSheet.create({
   emptyCopy: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 13, textAlign: 'center' },
   emptyBtn: { marginTop: 10, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 },
   emptyBtnText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 14 },
+  bookOtherStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  bookOtherStripText: {
+    flex: 1,
+    fontFamily: 'PlusJakartaSans_500Medium',
+    fontSize: 12,
+  },
+  bookOtherEditText: {
+    fontFamily: 'PlusJakartaSans_700Bold',
+    fontSize: 12,
+  },
+  bookOtherClose: {
+    paddingLeft: 4,
+  },
 });

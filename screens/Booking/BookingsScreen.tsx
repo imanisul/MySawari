@@ -36,7 +36,7 @@ export default function BookingsScreen() {
   const p = useDetailsPalette();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isAuthenticated, selectCar, setDates, setTimes, applyCoupon } = useSawari();
+  const { isAuthenticated, selectCar, setDates, setTimes, applyCoupon, customer } = useSawari();
   const [showLogin, setShowLogin] = useState(false);
   const [tab, setTab] = useState<BookingTab>('All');
   const [initialTabSet, setInitialTabSet] = useState(false);
@@ -328,6 +328,7 @@ export default function BookingsScreen() {
                 <TripCard
                   p={p}
                   booking={b}
+                  viewerMobile={customer?.mobile}
                   image={vehicleMap.get(b.vehicleId)?.image}
                   canRate={b.status === 'COMPLETED' && !reviewed(b)}
                   onOpen={() => router.push(`/booking-detail?id=${b.id}` as any)}
@@ -377,9 +378,10 @@ function endsIn(b: BookingSnapshot) {
   return `Trip ends in ${n} days`;
 }
 
-function TripCard({ p, booking: b, image, canRate, onOpen, onRate, onExtend, onBookAgain }: {
+function TripCard({ p, booking: b, viewerMobile, image, canRate, onOpen, onRate, onExtend, onBookAgain }: {
   p: DetailsPalette;
   booking: BookingSnapshot;
+  viewerMobile?: string;
   image?: any;
   canRate: boolean;
   onOpen: () => void;
@@ -389,6 +391,13 @@ function TripCard({ p, booking: b, image, canRate, onOpen, onRate, onExtend, onB
 }) {
   const kind = kindOf(b);
   const days = b.rentalDays || 1;
+  const viewer10 = String(viewerMobile || '').replace(/\D/g, '').slice(-10);
+  const rider10 = String(b.customerMobile || '').replace(/\D/g, '').slice(-10);
+  const otherLabel = b.isBookedForOther
+    ? (viewer10 && rider10 === viewer10
+        ? `Booked by ${b.bookedByName || 'a friend'}`
+        : `For ${b.customerName || 'customer'}${rider10 ? ` · ${rider10}` : ''}`)
+    : null;
   const pendingExt = b.extensions?.some((e: any) => e.status === 'pending');
   const rejectedExt = b.extensions?.some((e: any) => e.status === 'rejected');
   const canExtend = (kind === 'upcoming' || kind === 'active' || kind === 'overdue') && !pendingExt && !rejectedExt;
@@ -422,6 +431,11 @@ function TripCard({ p, booking: b, image, canRate, onOpen, onRate, onExtend, onB
             {shortDate(b.pickupDate)}, {b.pickupTime || '10:00 AM'} → {shortDate(b.returnDate)}, {b.dropTime || '10:00 AM'}
           </Text>
           <Text style={[styles.meta, { color: p.sub }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{driverLabel(b.driverMode)} • {days} day{days === 1 ? '' : 's'}</Text>
+          {!!otherLabel && (
+            <Text style={[styles.meta, { color: p.navy, fontFamily: FONT.semibold }]} numberOfLines={1}>
+              {otherLabel}
+            </Text>
+          )}
           {kind === 'cancelled' && refundAmountOf(b) > 0 && (
             <Text style={[styles.meta, { color: refundStage(b) === 'refunded' ? '#008758' : p.sub, fontFamily: FONT.semibold }]} numberOfLines={1}>
               {refundStage(b) === 'refunded' ? 'Refunded' : refundStage(b) === 'rejected' ? 'Refund rejected' : 'Refund in progress'} · ₹{refundAmountOf(b).toLocaleString('en-IN')}

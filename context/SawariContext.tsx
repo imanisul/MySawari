@@ -5,6 +5,7 @@ import { Car, cars, DriverMode, LocationResult, istDayMonth, istDayMonthYear } f
 import { Offer } from '@/services/api/offers';
 import { API, invalidateWalletCache } from '@/services/backend/api';
 import { startQueryPersistence, clearQueryPersistence } from '@/hooks/queryPersistence';
+import { clearUserLocalCaches } from '@/utils/userCacheCleanup';
 import { PricingQuote, QuoteParams } from '@/services/backend/pricingEngine';
 import { BookingSnapshot } from '@/services/backend/api';
 
@@ -97,6 +98,8 @@ type SawariContextValue = {
   setPlanToBuy: (plan: 'starter' | 'plus' | 'pro' | null) => void;
   confirmBookingPayment: (paymentDetails: { razorpayOrderId?: string; razorpayPaymentId?: string; razorpaySignature?: string }, bookingId?: string, idempotencyKey?: string) => Promise<void>;
   lastBooking: BookingSnapshot | null;
+  bookForOther: { name: string; mobile: string } | null;
+  setBookForOther: (recipient: { name: string; mobile: string } | null) => void;
 
   customer: AppCustomer;
   notifications: AppNotification[];
@@ -257,6 +260,18 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
   }, [applyWallet]);
 
   const [totalBookings, setTotalBookings] = useState(0);
+  const [bookForOther, setBookForOtherState] = useState<{ name: string; mobile: string } | null>(null);
+  const bookForOtherRef = useRef<{ name: string; mobile: string } | null>(null);
+  const setBookForOther = useCallback((recipient: { name: string; mobile: string } | null) => {
+    const cleaned = recipient
+      ? {
+          name: String(recipient.name || '').trim(),
+          mobile: String(recipient.mobile || '').replace(/\D/g, '').slice(-10),
+        }
+      : null;
+    bookForOtherRef.current = cleaned && cleaned.name && cleaned.mobile ? cleaned : null;
+    setBookForOtherState(bookForOtherRef.current);
+  }, []);
   const [expoPushToken, setPushToken] = useState<string | null>(null);
   const [hasSeenPermissions, setHasSeenPermissions] = useState<boolean | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
@@ -373,9 +388,16 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
     let isMounted = true;
 
     const { DeviceEventEmitter } = require('react-native');
-    const sessionExpiryListener = DeviceEventEmitter.addListener('onSessionExpired', async () => {
+    const sessionExpiryListener = DeviceEventEmitter.addListener('onSessionExpired', async (payload?: { userId?: string | null }) => {
       invalidateWalletCache(); // never show one account's balance to the next
-      AsyncStorage.removeItem(LAST_ACTIVE_KEY).catch(() => {});
+      const expiredUid = payload?.userId || await SecureStore.getItemAsync('user_id').catch(() => null);
+      await Promise.allSettled([
+        SecureStore.deleteItemAsync('auth_token'),
+        SecureStore.deleteItemAsync('refresh_token'),
+        SecureStore.deleteItemAsync('user_id'),
+        AsyncStorage.removeItem(LAST_ACTIVE_KEY),
+        clearUserLocalCaches(expiredUid),
+      ]);
       if (isMounted) {
         setIsAuthenticated(false);
         setCustomer({ id: '', name: '', mobile: '', email: '', license: '', dob: '', gender: '', joinedOn: '', referralCode: '' });
@@ -436,7 +458,10 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
           if (storedVal) {
             const lastActiveTime = parseInt(storedVal, 10);
             if (!isNaN(lastActiveTime) && (Date.now() - lastActiveTime > INACTIVITY_TIMEOUT_MS)) {
-              // Inactive for 38 days or more: auto logout!
+              // Inactive for 38 days or more: auto logout and purge cached user PII!
+              SecureStore.getItemAsync('user_id').then((inactiveUid) => {
+                clearUserLocalCaches(inactiveUid).catch(() => {});
+              }).catch(() => {});
               SecureStore.deleteItemAsync('auth_token').catch(() => {});
               SecureStore.deleteItemAsync('refresh_token').catch(() => {});
               SecureStore.deleteItemAsync('user_id').catch(() => {});
@@ -523,12 +548,13 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
           if (storedLastActive) {
             const lastActiveTime = parseInt(storedLastActive, 10);
             if (!isNaN(lastActiveTime) && (now - lastActiveTime > INACTIVITY_TIMEOUT_MS)) {
-              // Inactive for 38 days or more: auto logout!
-              await Promise.all([
-                SecureStore.deleteItemAsync('auth_token').catch(() => {}),
-                SecureStore.deleteItemAsync('refresh_token').catch(() => {}),
-                SecureStore.deleteItemAsync('user_id').catch(() => {}),
-                AsyncStorage.removeItem(LAST_ACTIVE_KEY).catch(() => {})
+              // Inactive for 38 days or more: auto logout and purge local user caches!
+              await Promise.allSettled([
+                SecureStore.deleteItemAsync('auth_token'),
+                SecureStore.deleteItemAsync('refresh_token'),
+                SecureStore.deleteItemAsync('user_id'),
+                AsyncStorage.removeItem(LAST_ACTIVE_KEY),
+                clearUserLocalCaches(userId),
               ]);
               if (isMounted) {
                 setIsAuthenticated(false);
@@ -761,40 +787,54 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
   }, [syncNotifications]);
 
   // Real-time synchronization engine:
-  // 1. When returning from background, immediately refresh wallet, notifications, bookings, referrals, and offers.
-  // 2. While app is active in foreground, run a lightweight periodic sync (every 12s) so changes from operations,
-  //    counter handover, referral rewards, or admin updates reflect live without manual pull-to-refresh.
+  // 1. When returning from background, immediately refresh customer state (bookings, wallet, ride-journey,
+  //    notifications), while throttling heavy catalog invalidations and rapid brief-switch bursts (< 3s).
+  // 2. While app is active in foreground, run periodic sync (every 30s) for notifications & wallet/membership.
   useEffect(() => {
     let previous = AppState.currentState;
+    let lastResumeSyncAt = 0;
+    let lastCatalogResumeAt = 0;
 
-    const performSync = () => {
+    const performSync = (refreshQueries = false) => {
+      const now = Date.now();
+      if (refreshQueries && now - lastResumeSyncAt < 3000) return;
+      if (refreshQueries) lastResumeSyncAt = now;
+
       const { sync, authed } = liveRef.current;
       sync?.().catch(() => {});
       if (authed) {
         invalidateWalletCache();
         fetchWallet().catch(() => {});
-        queryClient.invalidateQueries({ queryKey: ['bookings'] });
-        queryClient.invalidateQueries({ queryKey: ['referrals'] });
-        queryClient.invalidateQueries({ queryKey: ['ride-journey'] });
-        queryClient.invalidateQueries({ queryKey: ['vehicles'] });
-        queryClient.invalidateQueries({ queryKey: ['offers'] });
-        queryClient.invalidateQueries({ queryKey: ['exclusive-offers'] });
+        // Bookings, vehicles, offers, referrals, and ride-journey already run their own React Query
+        // refetchIntervals when mounted; refresh user/payment queries immediately on resume, and
+        // debounce heavy catalog invalidations to 20s so brief app switches (OTP/UPI) don't burst.
+        if (refreshQueries) {
+          queryClient.invalidateQueries({ queryKey: ['bookings'] });
+          queryClient.invalidateQueries({ queryKey: ['referrals'] });
+          queryClient.invalidateQueries({ queryKey: ['ride-journey'] });
+          if (now - lastCatalogResumeAt >= 20000) {
+            lastCatalogResumeAt = now;
+            queryClient.invalidateQueries({ queryKey: ['vehicles'] });
+            queryClient.invalidateQueries({ queryKey: ['offers'] });
+            queryClient.invalidateQueries({ queryKey: ['exclusive-offers'] });
+          }
+        }
       }
     };
 
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && previous !== 'active') {
-        performSync();
+        performSync(true);
       }
       previous = state;
     });
 
-    // Foreground periodic sync (every 12 seconds when active)
+    // Foreground periodic sync (every 30 seconds when active) for notifications and wallet/membership
     const interval = setInterval(() => {
       if (AppState.currentState === 'active') {
-        performSync();
+        performSync(false);
       }
-    }, 12000);
+    }, 30000);
 
     return () => {
       sub.remove();
@@ -893,6 +933,8 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
       applySawariCash: setSawariCashToApply,
       setFuelEstimate,
       lastBooking,
+      bookForOther,
+      setBookForOther,
       planToBuy,
       setPlanToBuy,
       createBookingSnapshot: async (idempotencyKey?: string) => {
@@ -907,7 +949,8 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
           {}, // Payment details no longer needed here (it's a hold)
           fuelEstimate || undefined,
           idempotencyKey,
-          pricingQuote
+          pricingQuote,
+          bookForOtherRef.current
         );
         setLastBooking(snapshot);
         // Refresh cash in the background: a failed wallet refresh must not look like a failed reservation
@@ -953,6 +996,11 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
             driverCharge: cp.driverCharge ?? prev?.driverCharge ?? 0,
             pickupCharge: cp.pickupCharge ?? prev?.pickupCharge ?? 0,
             dropCharge: cp.dropCharge ?? prev?.dropCharge ?? 0,
+            customerName: confirmedBooking?.customerName || prev?.customerName,
+            customerMobile: confirmedBooking?.mobileNumber || prev?.customerMobile,
+            isBookedForOther: confirmedBooking?.isBookedForOther ?? prev?.isBookedForOther,
+            bookedByName: confirmedBooking?.bookedByName || prev?.bookedByName,
+            bookedByMobile: confirmedBooking?.bookedByMobile || prev?.bookedByMobile,
             handoverOtp: rawOtp?.otp
               ? {
                   otp: String(rawOtp.otp),
@@ -964,6 +1012,9 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
               : prev?.handoverOtp,
           };
         });
+        // Reset "book for other" mode once confirmation succeeds so future bookings default to self;
+        // `lastBooking` retains the confirmed recipient details for ConfirmationScreen.
+        setBookForOther(null);
         
         // A plan paid for in this same payment: the server saves it with the booking. If it hasn't (an older
         // server), it is saved here with the same payment so the customer is never left without what they paid for.
@@ -1017,8 +1068,8 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
       updateCustomer: async (field: string, val: string) => {
         setCustomer((prev) => {
           const next = { ...prev, [field]: val };
-          // License is never persisted to AsyncStorage (unencrypted) — see login() for why.
-          const { license: _license, ...cacheable } = next;
+          // Sensitive ID / demographic fields stay in RAM only, never persisted to unencrypted AsyncStorage.
+          const { license: _license, dob: _dob, gender: _gender, ...cacheable } = next;
           AsyncStorage.setItem(`@customer_info_${prev.id || 'guest'}`, JSON.stringify(cacheable)).catch(() => {});
           return next;
         });
@@ -1036,8 +1087,8 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
           // 2. Update local state seamlessly
           setCustomer((prev) => {
             const next = { ...prev, ...data };
-            // License is never persisted to AsyncStorage (unencrypted) — see login() for why.
-            const { license: _license, ...cacheable } = next;
+            // Sensitive ID / demographic fields stay in RAM only, never persisted to unencrypted AsyncStorage.
+            const { license: _license, dob: _dob, gender: _gender, ...cacheable } = next;
             AsyncStorage.setItem(`@customer_info_${prev.id || 'guest'}`, JSON.stringify(cacheable)).catch(() => {});
             return next;
           });
@@ -1090,6 +1141,7 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
         applyCoupon(null);
         setSawariCashToApply(0);
         setFuelEstimate(null);
+        setBookForOther(null);
       },
       notifications,
       earnedRewards,
@@ -1156,9 +1208,8 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
           };
           
           setCustomer(newCustomer);
-          // AsyncStorage is unencrypted on-device storage — a driving license number is a government ID
-          // and nothing in the app reads it back from this cache, so it's kept in memory only, never persisted.
-          const { license: _license, ...cacheableCustomer } = newCustomer;
+          // Sensitive ID / demographic fields stay in RAM only, never persisted to unencrypted AsyncStorage.
+          const { license: _license, dob: _dob, gender: _gender, ...cacheableCustomer } = newCustomer;
           AsyncStorage.setItem(`@customer_info_${user.id}`, JSON.stringify(cacheableCustomer)).catch(() => {}); // not waited for: only read at the next launch
 
           const rewards = user.rewards || [];
@@ -1197,7 +1248,9 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
           const tokens = Promise.all([
             SecureStore.getItemAsync('refresh_token').catch(() => null),
             SecureStore.getItemAsync('auth_token').catch(() => null),
+            SecureStore.getItemAsync('user_id').catch(() => null),
           ]);
+          const activeUid = customer?.id || null;
 
           // Logged out on screen straight away, so the sign-in sheet comes up with no wait. The server calls below
           // still use the saved session (it is deleted only after them), they just no longer hold the screen up
@@ -1212,13 +1265,14 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
           setTotalBookings(0);
           setNotifications([]);
           applyCoupon(null);
+          setBookForOther(null);
           API.clearCouponCache();
           // (Favourites switch to the guest list on their own; clearing them here could save [] over the account's list.)
-          clearQueryPersistence();
+          clearQueryPersistence(activeUid || undefined);
           API.setWalletSnapshotUser(null);
           queryClient.clear();
           setIsAuthenticated(false);
-          const [refreshToken, authToken] = await tokens;
+          const [refreshToken, authToken, storedUid] = await tokens;
 
           await Promise.race([
             Promise.allSettled([
@@ -1231,9 +1285,10 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
           ]);
           // Revoke the session server-side too (a copied refresh token stops working right away).
           API.logoutServer(refreshToken);
-          // Someone may have signed in again in the meantime: only delete the session if it is still the old one.
+          // Someone may have signed in again in the meantime: only delete the session and PII caches if still the same session.
           const current = await SecureStore.getItemAsync('auth_token').catch(() => null);
           if (current === authToken) {
+            await clearUserLocalCaches(storedUid || activeUid);
             await SecureStore.deleteItemAsync('auth_token');
             await SecureStore.deleteItemAsync('refresh_token');
             await SecureStore.deleteItemAsync('user_id');
@@ -1289,6 +1344,7 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
       sawariCashToApply,
       fuelEstimate,
       lastBooking,
+      bookForOther,
       vehicleType,
       favorites,
       isDarkMode

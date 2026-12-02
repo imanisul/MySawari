@@ -181,7 +181,8 @@ export default function PaymentScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
         
-        <View style={[styles.topBar, { paddingTop: insets.top }]}>
+        {/* Fixed header: 64 tall below the status bar (the inset used to eat into the 64), only the content under it scrolls. */}
+        <View style={[styles.topBar, { paddingTop: insets.top, minHeight: 64 + insets.top, backgroundColor: colors.background, borderBottomColor: colors.border }]}>
           <Pressable
             accessibilityLabel="Back"
             onPress={() => safeBack(router)}
@@ -545,7 +546,7 @@ export default function PaymentScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  topBar: { alignItems: 'center', flexDirection: 'row', minHeight: 64, paddingHorizontal: 16 },
+  topBar: { alignItems: 'center', flexDirection: 'row', paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, zIndex: 2 },
   headerIconButton: { alignItems: 'center', borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
   headerCopy: { flex: 1, gap: 2, justifyContent: 'center', marginHorizontal: 12 },
   title: { fontFamily: 'Inter_600SemiBold', fontSize: 13, lineHeight: 20 },

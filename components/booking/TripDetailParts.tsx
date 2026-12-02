@@ -7,6 +7,7 @@ import { useTripColors } from '@/components/booking/tripColors';
 import { BookingSnapshot } from '@/services/backend/api';
 import { MYSAWARI_HUB_NAME } from '@/services/backend/pricingEngine';
 import { LoadingImage } from '@/components/common/LoadingImage';
+import { useSawari } from '@/context/SawariContext';
 
 /**
  * Shared building blocks for the Booking flow (Figma "Booking" section): the booking card, status tag,
@@ -119,7 +120,15 @@ export function BookingCard({
   onPress?: () => void;
 }) {
   const c = useTripColors();
+  const { customer } = useSawari();
   const days = booking.rentalDays || 1;
+  const viewer10 = String(customer?.mobile || '').replace(/\D/g, '').slice(-10);
+  const rider10 = String(booking.customerMobile || '').replace(/\D/g, '').slice(-10);
+  const otherLabel = booking.isBookedForOther
+    ? (viewer10 && rider10 === viewer10
+        ? `Booked by ${booking.bookedByName || 'a friend'}`
+        : `Booked for ${booking.customerName || 'customer'}${rider10 ? ` · +91 ${rider10}` : ''}`)
+    : null;
   const body = (
     <>
       <View style={styles.cardRow}>
@@ -139,6 +148,11 @@ export function BookingCard({
               <View style={[styles.dot, { backgroundColor: c.mutedForeground }]} />
               <Text style={[styles.meta, { color: c.mutedForeground }]}>{days} day{days === 1 ? '' : 's'}</Text>
             </View>
+            {!!otherLabel && (
+              <Text style={[styles.meta, { color: c.navy, fontFamily: FONT.semibold }]} numberOfLines={1}>
+                {otherLabel}
+              </Text>
+            )}
             {compact && (
               <Text style={[styles.meta, { color: c.mutedForeground }]}>
                 Pickup: {shortDate(booking.pickupDate)}, {booking.pickupTime || '10:00 AM'}

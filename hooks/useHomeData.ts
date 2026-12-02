@@ -29,8 +29,8 @@ export const bookingsQueryOptions = {
     const userBookings = await API.getAllBookings();
     return userBookings.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   },
-  staleTime: 5 * 1000,
-  refetchInterval: 10 * 1000,
+  staleTime: 10 * 1000,
+  refetchInterval: 20 * 1000,
   refetchOnMount: 'always' as const,
   refetchOnWindowFocus: true,
   refetchOnReconnect: true,

@@ -12,8 +12,8 @@ export function useRideJourney() {
     queryKey: ['ride-journey', customer?.id],
     queryFn: () => API.getRideJourney(),
     enabled: !!isAuthenticated,
-    staleTime: 5_000,
-    refetchInterval: 12_000,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
   });

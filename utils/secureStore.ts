@@ -12,6 +12,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  */
 
 const AUTH_KEYS = ['auth_token', 'refresh_token', 'user_id'];
+const SENSITIVE_KEYS = new Set([...AUTH_KEYS, 'install_id']);
+// Ephemeral RAM-only fallback when OS Keychain/Keystore is transiently unavailable.
+// Credentials are never written back to unencrypted AsyncStorage on disk.
+const memoryFallback = new Map<string, string>();
 
 /**
  * Retrieves a securely stored item. Automatically migrates legacy tokens
@@ -25,7 +29,7 @@ export async function getItemAsync(key: string): Promise<string | null> {
     }
 
     // Check if legacy value exists in AsyncStorage (one-time migration)
-    if (AUTH_KEYS.includes(key) || key === 'install_id') {
+    if (SENSITIVE_KEYS.has(key)) {
       try {
         const legacyValue = await AsyncStorage.getItem(key);
         if (legacyValue) {
@@ -35,11 +39,15 @@ export async function getItemAsync(key: string): Promise<string | null> {
           return legacyValue;
         }
       } catch {}
+      return memoryFallback.get(key) ?? null;
     }
 
     return null;
-  } catch (error) {
-    // If SecureStore fails (e.g. keystore corrupted or simulator edge cases), fallback safely
+  } catch {
+    // Keep credentials in RAM only for sensitive keys; never read/write them to plaintext disk.
+    if (SENSITIVE_KEYS.has(key)) {
+      return memoryFallback.get(key) ?? null;
+    }
     try {
       return await AsyncStorage.getItem(key);
     } catch {
@@ -49,28 +57,35 @@ export async function getItemAsync(key: string): Promise<string | null> {
 }
 
 /**
- * Saves a sensitive item to SecureStore. Never logs the value.
+ * Saves a sensitive item to SecureStore. Never logs or downgrades credentials to plaintext storage.
  */
 export async function setItemAsync(key: string, value: string): Promise<void> {
   if (value === undefined || value === null) return;
+  const serialized = String(value);
   try {
-    await SecureStore.setItemAsync(key, String(value));
+    await SecureStore.setItemAsync(key, serialized);
+    memoryFallback.delete(key);
     // Purge any legacy unencrypted copy in AsyncStorage
-    if (AUTH_KEYS.includes(key)) {
+    if (SENSITIVE_KEYS.has(key)) {
       AsyncStorage.removeItem(key).catch(() => {});
     }
-  } catch (error) {
-    // Graceful fallback if device keystore encounters a temporary initialization delay
+  } catch {
+    if (SENSITIVE_KEYS.has(key)) {
+      memoryFallback.set(key, serialized);
+      AsyncStorage.removeItem(key).catch(() => {});
+      return;
+    }
     try {
-      await AsyncStorage.setItem(key, String(value));
+      await AsyncStorage.setItem(key, serialized);
     } catch {}
   }
 }
 
 /**
- * Deletes an item from both SecureStore and AsyncStorage.
+ * Deletes an item from SecureStore, in-memory fallback, and AsyncStorage.
  */
 export async function deleteItemAsync(key: string): Promise<void> {
+  memoryFallback.delete(key);
   try {
     await SecureStore.deleteItemAsync(key);
   } catch {}

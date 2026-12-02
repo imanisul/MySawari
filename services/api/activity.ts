@@ -3,12 +3,25 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 let guestSessionId: string | null = null;
 
+function generateGuestSessionId(): string {
+  try {
+    const cryptoObj = (globalThis as any).crypto;
+    if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16);
+      cryptoObj.getRandomValues(bytes);
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      return `session_${hex}`;
+    }
+  } catch {}
+  return `session_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
 /** This install's anonymous id (created on first launch). Guests are tracked and notified by it. */
 export const getSessionId = async () => {
   if (guestSessionId) return guestSessionId;
   guestSessionId = await AsyncStorage.getItem('guest_session_id');
   if (!guestSessionId) {
-    guestSessionId = 'session_' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+    guestSessionId = generateGuestSessionId();
     await AsyncStorage.setItem('guest_session_id', guestSessionId);
   }
   return guestSessionId;

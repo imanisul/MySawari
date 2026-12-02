@@ -95,10 +95,6 @@ export default function BookingDetailScreen() {
     React.useCallback(() => {
       if (id && isAuthenticated) {
         refetchBookings({ cancelRefetch: false });
-        const timer = setInterval(() => {
-          refetchBookings({ cancelRefetch: false });
-        }, 5000);
-        return () => clearInterval(timer);
       }
     }, [id, isAuthenticated, refetchBookings])
   );

@@ -84,6 +84,7 @@ export type BookingSnapshot = {
   paidAt?: string;
   couponCode?: string;
   isBookedForOther?: boolean;
+  bookedByCustomerId?: string;
   bookedByName?: string;
   bookedByMobile?: string;
   pickupDistanceKm?: number;
@@ -1595,6 +1596,7 @@ export const API = {
       snapshot.isBookedForOther = true;
       snapshot.customerName = saved.data.customerName || snapshot.customerName;
       snapshot.customerMobile = saved.data.mobileNumber || snapshot.customerMobile;
+      snapshot.bookedByCustomerId = saved.data.bookedByCustomerId ? String(saved.data.bookedByCustomerId) : snapshot.bookedByCustomerId;
       snapshot.bookedByName = saved.data.bookedByName || snapshot.bookedByName;
       snapshot.bookedByMobile = saved.data.bookedByMobile || snapshot.bookedByMobile;
     }
@@ -1952,6 +1954,7 @@ export const API = {
           customerMobile: b.mobileNumber,
           customerEmail: b.customerEmail,
           isBookedForOther: Boolean(b.isBookedForOther),
+          bookedByCustomerId: b.bookedByCustomerId ? String(b.bookedByCustomerId) : undefined,
           bookedByName: b.bookedByName,
           bookedByMobile: b.bookedByMobile,
           destination: b.destination,

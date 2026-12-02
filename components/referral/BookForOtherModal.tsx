@@ -141,7 +141,7 @@ export function BookForOtherModal({
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: p.fg }]}>Customer WhatsApp / Mobile Number</Text>
+              <Text style={[styles.label, { color: p.fg }]}>Customer Mobile Number</Text>
               <View style={[styles.inputBox, { borderColor: p.border, backgroundColor: p.soft }]}>
                 <View style={[styles.prefixChip, { borderRightColor: p.border }]}>
                   <Text style={[styles.prefixText, { color: p.fg }]}>+91</Text>
@@ -170,20 +170,12 @@ export function BookForOtherModal({
               </View>
             )}
 
-            <View style={[styles.infoBox, { backgroundColor: p.purpleBg, borderColor: p.purpleBorder }]}>
-              <Feather name="message-circle" size={15} color={PURPLE} style={{ marginTop: 1 }} />
-              <Text style={[styles.infoText, { color: p.sub }]}>
-                WhatsApp booking confirmation & pickup instructions will go directly to their number. You earn 10% commission once new customers complete their trip (existing customers & direct enquiries excluded).
-              </Text>
-            </View>
-
             <Pressable
               accessibilityRole="button"
               onPress={handleSubmit}
               style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.88 }]}
             >
               <Text style={styles.primaryBtnText}>{confirmLabel}</Text>
-              <Feather name="arrow-right" size={16} color="#FFFFFF" />
             </Pressable>
 
             {!!initialValue && !!onClear && (
@@ -299,23 +291,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   errorText: {
-    flex: 1,
-    fontFamily: PF.medium,
-    fontSize: 11.5,
-    lineHeight: 16,
-  },
-  infoBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 11,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
-    marginTop: 2,
-    marginBottom: 16,
-  },
-  infoText: {
     flex: 1,
     fontFamily: PF.medium,
     fontSize: 11.5,

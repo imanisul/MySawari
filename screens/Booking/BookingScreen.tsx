@@ -520,7 +520,7 @@ export default function BookingScreen() {
                       Booking for {bookForOther.name}
                     </Text>
                     <Text style={[styles.bookOtherSub, { color: p.sub }]} numberOfLines={2}>
-                      +91 {bookForOther.mobile} • WhatsApp confirmation goes to them
+                      +91 {bookForOther.mobile}
                     </Text>
                   </View>
                   <View style={styles.bookOtherActions}>

@@ -25,7 +25,7 @@ import { RefundTrackingModal } from '@/components/booking/RefundTrackingModal';
 import { BlurTargetProvider } from '@/components/common/BlurTargetContext';
 import { BookingDetailSkeleton } from '@/components/loading/ScreenSkeletons';
 import {
-  ActionRow, BookingCard, FONT, HelpCard, PricingSummary, RefundTimeline, SectionTitle, TripTimeline, pickupMoment, refundStage, refundAmountOf, rupees, shortDate,
+  ActionRow, BookingCard, FONT, HelpCard, PricingSummary, RefundTimeline, SectionTitle, TripTimeline, bookForOtherLabel, pickupMoment, refundStage, refundAmountOf, rupees, shortDate,
 } from '@/components/booking/TripDetailParts';
 
 const SUPPORT_EMAIL = 'support@mysawari.in';
@@ -58,7 +58,7 @@ export default function BookingDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const { selectCar, isAuthenticated, lastBooking, setDates, setTimes, applyCoupon } = useSawari();
+  const { selectCar, isAuthenticated, lastBooking, customer, setDates, setTimes, applyCoupon } = useSawari();
   const [showLogin, setShowLogin] = useState(false);
   const { id, fromConfirmation } = useLocalSearchParams<{ id?: string; fromConfirmation?: string }>();
 
@@ -266,6 +266,19 @@ export default function BookingDetailScreen() {
           )}
 
           <BookingCard booking={s} image={matchedCar?.image} />
+
+          {(() => {
+            const otherMeta = bookForOtherLabel(s, customer);
+            if (!otherMeta?.isRider) return null;
+            return (
+              <View style={[styles.banner, { backgroundColor: c.lightBlue }]}>
+                <Text style={[styles.rowTitle, { color: c.navy }]}>{otherMeta.text}</Text>
+                <Text style={[styles.body, { color: c.mutedForeground }]}>
+                  This trip was booked and paid on your behalf.
+                </Text>
+              </View>
+            );
+          })()}
 
           {/* Vehicle Handover Verification Section */}
           {(() => {

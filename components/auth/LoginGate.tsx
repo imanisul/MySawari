@@ -25,7 +25,11 @@ export function LoginGate() {
     if (!isAuthLoading && !isAuthenticated && splashDone) {
       setOpen(true);
     } else if (isAuthenticated) {
-      setOpen(false);
+      // The sheet closes itself after its "You're in" step (~800 ms). Hiding it the instant the session
+      // flipped cut that step off mid-animation while Home re-rendered behind it: the post-login flicker.
+      // Fallback in case the sheet never calls onClose.
+      const t = setTimeout(() => setOpen(false), 1500);
+      return () => clearTimeout(t);
     }
   }, [isAuthLoading, isAuthenticated, splashDone]);
 
@@ -37,7 +41,7 @@ export function LoginGate() {
 
   return (
     <LoginBottomSheet
-      visible={open && !isAuthenticated ? true : (!isAuthLoading && !isAuthenticated && splashDone)}
+      visible={open}
       onClose={() => {
         setOpen(false);
       }}

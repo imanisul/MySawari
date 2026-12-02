@@ -246,11 +246,15 @@ export default function PaymentProcessingScreen() {
     // The confirm call is safe to repeat (the server answers "already confirmed"). A timeout or dropped
     // connection — common while the server wakes up — does not mean it failed, so it is retried, never cancelled.
     const isConnectionError = (e: any) => /connect|taking too long|network/i.test(String(e?.message || ''));
+    // The server's idempotency guard answers 409 while an earlier attempt is still running; once that
+    // finishes, the same key returns the saved result, so waiting and asking again is correct, not an error.
+    const isStillProcessing = (e: any) => /currently processing|already in progress/i.test(String(e?.message || ''));
     const confirmWithRetry = async () => {
       for (let attempt = 1; ; attempt++) {
         try {
           return await confirmBookingPayment(paymentDetails || {}, holdId.current || undefined, idempotencyKey.current);
         } catch (e: any) {
+          if (isStillProcessing(e) && attempt < 8) { await new Promise((r) => setTimeout(r, 1500)); continue; }
           if (attempt >= 3 || !isConnectionError(e)) throw e;
           await new Promise((r) => setTimeout(r, 2000 * attempt));
         }
@@ -267,7 +271,7 @@ export default function PaymentProcessingScreen() {
 
       setTimeout(() => {
         router.replace('/confirmation');
-      }, 600);
+      }, 300);
     } catch (e: any) {
       const reason = e.message || 'Failed to confirm booking';
 
@@ -340,7 +344,7 @@ export default function PaymentProcessingScreen() {
       confirmBooking();
       setStatus('SUCCESS');
       import('@/services/api/activity').then(({ ActivityAPI }) => ActivityAPI.logActivity('payment_success', 'PaymentProcessingScreen', { orderId, via: 'back_check' }));
-      timersRef.current.push(setTimeout(() => router.replace('/confirmation'), 600));
+      timersRef.current.push(setTimeout(() => router.replace('/confirmation'), 300));
       return;
     }
     if (outcome === 'unpaid') {

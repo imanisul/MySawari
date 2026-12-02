@@ -999,6 +999,7 @@ export function SawariProvider({ children }: { children: React.ReactNode }) {
             customerName: confirmedBooking?.customerName || prev?.customerName,
             customerMobile: confirmedBooking?.mobileNumber || prev?.customerMobile,
             isBookedForOther: confirmedBooking?.isBookedForOther ?? prev?.isBookedForOther,
+            bookedByCustomerId: confirmedBooking?.bookedByCustomerId ? String(confirmedBooking.bookedByCustomerId) : prev?.bookedByCustomerId,
             bookedByName: confirmedBooking?.bookedByName || prev?.bookedByName,
             bookedByMobile: confirmedBooking?.bookedByMobile || prev?.bookedByMobile,
             handoverOtp: rawOtp?.otp

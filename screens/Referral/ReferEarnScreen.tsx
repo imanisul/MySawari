@@ -290,7 +290,7 @@ export default function ReferEarnScreen() {
                 <Text style={[styles.bookOtherSub, { color: p.sub }]} numberOfLines={2}>
                   {bookForOther
                     ? `+91 ${bookForOther.mobile} • Tap to edit rider or pick a car`
-                    : 'Reserve & pay for a friend — WhatsApp details go to their number'}
+                    : 'Reserve & pay for a friend using your account'}
                 </Text>
               </View>
               <Feather name="chevron-right" size={18} color={PURPLE} />

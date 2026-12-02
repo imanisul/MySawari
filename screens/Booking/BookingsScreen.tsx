@@ -20,7 +20,7 @@ import { LoadingImage } from '@/components/common/LoadingImage';
 import { ExtendBookingSheet } from '@/components/booking/ExtendBookingSheet';
 import { ReviewModal, ReviewTrip } from '@/components/booking/ReviewModal';
 import { useDetailsPalette, DetailsPalette } from '@/components/vehicle/details/detailsPalette';
-import { FONT, shortDate, driverLabel, refundAmountOf, refundStage } from '@/components/booking/TripDetailParts';
+import { FONT, bookForOtherLabel, shortDate, driverLabel, refundAmountOf, refundStage } from '@/components/booking/TripDetailParts';
 
 /**
  * Activity (design: "Activity" list). Underlined tabs, then one card per booking: photo, status tag, name,
@@ -328,6 +328,7 @@ export default function BookingsScreen() {
                 <TripCard
                   p={p}
                   booking={b}
+                  viewerId={customer?.id}
                   viewerMobile={customer?.mobile}
                   image={vehicleMap.get(b.vehicleId)?.image}
                   canRate={b.status === 'COMPLETED' && !reviewed(b)}
@@ -378,9 +379,10 @@ function endsIn(b: BookingSnapshot) {
   return `Trip ends in ${n} days`;
 }
 
-function TripCard({ p, booking: b, viewerMobile, image, canRate, onOpen, onRate, onExtend, onBookAgain }: {
+function TripCard({ p, booking: b, viewerId, viewerMobile, image, canRate, onOpen, onRate, onExtend, onBookAgain }: {
   p: DetailsPalette;
   booking: BookingSnapshot;
+  viewerId?: string;
   viewerMobile?: string;
   image?: any;
   canRate: boolean;
@@ -391,13 +393,7 @@ function TripCard({ p, booking: b, viewerMobile, image, canRate, onOpen, onRate,
 }) {
   const kind = kindOf(b);
   const days = b.rentalDays || 1;
-  const viewer10 = String(viewerMobile || '').replace(/\D/g, '').slice(-10);
-  const rider10 = String(b.customerMobile || '').replace(/\D/g, '').slice(-10);
-  const otherLabel = b.isBookedForOther
-    ? (viewer10 && rider10 === viewer10
-        ? `Booked by ${b.bookedByName || 'a friend'}`
-        : `For ${b.customerName || 'customer'}${rider10 ? ` · ${rider10}` : ''}`)
-    : null;
+  const otherLabel = bookForOtherLabel(b, { id: viewerId, mobile: viewerMobile })?.text || null;
   const pendingExt = b.extensions?.some((e: any) => e.status === 'pending');
   const rejectedExt = b.extensions?.some((e: any) => e.status === 'rejected');
   const canExtend = (kind === 'upcoming' || kind === 'active' || kind === 'overdue') && !pendingExt && !rejectedExt;

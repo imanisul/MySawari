@@ -121,7 +121,7 @@ export default function ConfirmationScreen() {
           <Text style={[styles.title, { color: p.fg }]} accessibilityRole="header">Your car is booked!</Text>
           <Text style={[styles.sub, { color: p.sub }]}>
             {isBookedForOther
-              ? `Booked for ${riderName || 'customer'}${riderMobile ? ` (+91 ${riderMobile})` : ''}. WhatsApp confirmation sent to their number.`
+              ? `Booked for ${riderName || 'customer'}${riderMobile ? ` (+91 ${riderMobile})` : ''}.`
               : 'Your booking is confirmed. Get ready to hit the road!'}
           </Text>
 

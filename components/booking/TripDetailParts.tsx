@@ -108,6 +108,41 @@ export function StatusTag({ kind }: { kind: TagKind }) {
 
 // ── Booking card (image + name + mode · days + booking ID + price) ───────────
 
+export function bookForOtherLabel(
+  booking: Pick<
+    BookingSnapshot,
+    'isBookedForOther' | 'customerName' | 'customerMobile' | 'bookedByCustomerId' | 'bookedByName' | 'bookedByMobile'
+  >,
+  viewer?: { id?: string; mobile?: string } | null
+): { text: string; isRider: boolean } | null {
+  if (!booking?.isBookedForOther) return null;
+  const viewerId = String(viewer?.id || '').trim();
+  const bookerId = String(booking.bookedByCustomerId || '').trim();
+  const viewer10 = String(viewer?.mobile || '').replace(/\D/g, '').slice(-10);
+  const rider10 = String(booking.customerMobile || '').replace(/\D/g, '').slice(-10);
+  const booker10 = String(booking.bookedByMobile || '').replace(/\D/g, '').slice(-10);
+
+  const isRider = Boolean(
+    (viewerId && bookerId && viewerId !== bookerId) ||
+    (viewer10 && rider10 === viewer10 && booker10 !== viewer10)
+  );
+
+  if (isRider) {
+    const rawName = String(booking.bookedByName || '').trim();
+    const cleanName = rawName && rawName.toLowerCase() !== 'new customer' ? rawName : '';
+    const who = cleanName && booker10
+      ? `${cleanName} (+91 ${booker10})`
+      : cleanName || (booker10 ? `+91 ${booker10}` : 'a friend');
+    return { text: `Booked by ${who}`, isRider: true };
+  }
+
+  const riderName = String(booking.customerName || '').trim() || 'customer';
+  return {
+    text: `Booked for ${riderName}${rider10 ? ` · +91 ${rider10}` : ''}`,
+    isRider: false,
+  };
+}
+
 export function BookingCard({
   booking, image, compact, showPrice = true, footer, onPress,
 }: {
@@ -122,13 +157,7 @@ export function BookingCard({
   const c = useTripColors();
   const { customer } = useSawari();
   const days = booking.rentalDays || 1;
-  const viewer10 = String(customer?.mobile || '').replace(/\D/g, '').slice(-10);
-  const rider10 = String(booking.customerMobile || '').replace(/\D/g, '').slice(-10);
-  const otherLabel = booking.isBookedForOther
-    ? (viewer10 && rider10 === viewer10
-        ? `Booked by ${booking.bookedByName || 'a friend'}`
-        : `Booked for ${booking.customerName || 'customer'}${rider10 ? ` · +91 ${rider10}` : ''}`)
-    : null;
+  const otherLabel = bookForOtherLabel(booking, customer)?.text || null;
   const body = (
     <>
       <View style={styles.cardRow}>

@@ -163,9 +163,19 @@ export default function BookingsScreen() {
   const vehicleMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
 
   // Active only once the operations app has handed the vehicle over (status mapped to ONGOING).
+  // Never list bookings paid via "Book for Someone Else" on the booker's own My Trips list
+  // (those belong on the rider's My Trips and in the booker's My Referrals tracker).
   const filtered = useMemo<BookingSnapshot[]>(() => {
+    const viewer10 = String(customer?.mobile || '').replace(/\D/g, '').slice(-10);
     return bookings
       .filter((b) => {
+        if (b.isBookedForOther) {
+          const rider10 = String(b.customerMobile || '').replace(/\D/g, '').slice(-10);
+          const isBookerViewingOther = viewer10
+            ? (!!rider10 && rider10 !== viewer10)
+            : (!!customer?.id && b.bookedByCustomerId === customer.id);
+          if (isBookerViewingOther) return false;
+        }
         if (tab === 'All') return true;
         if (tab === 'Upcoming') return b.status === 'CONFIRMED' || b.status === 'PENDING';
         if (tab === 'Active') return b.status === 'ONGOING';
@@ -173,7 +183,7 @@ export default function BookingsScreen() {
         return b.status === 'CANCELLED' || b.status === 'FAILED';
       })
       .sort(byRecent);
-  }, [bookings, tab]);
+  }, [bookings, tab, customer?.id, customer?.mobile]);
 
   const bookAgain = (b: BookingSnapshot) => {
     Haptics.selectionAsync();

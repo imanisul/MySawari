@@ -12,7 +12,7 @@ import { istDayMonth } from '@/utils/sawari';
  * to send INVITED / JOINED / REWARDED; the trip stages (booked, ongoing, completed, cancelled) are read when it
  * sends them, under the usual names, so the screens follow the backend as it adds them.
  */
-export type RefStage = 'not_joined' | 'registered' | 'booked' | 'ongoing' | 'processing' | 'credited' | 'cancelled';
+export type RefStage = 'not_joined' | 'registered' | 'booked' | 'ongoing' | 'processing' | 'credited' | 'completed' | 'cancelled';
 
 export type Referral = {
   id: string;
@@ -20,9 +20,19 @@ export type Referral = {
   mobile?: string;
   stage: RefStage;
   amount: number;
+  estimatedCommission?: number;
   joinedAt?: string;
   tripDate?: string;
+  fromDate?: string;
+  toDate?: string;
+  route?: string;
   vehicleName?: string;
+  isBookedForOther?: boolean;
+  eligibleForEarning?: boolean;
+  ineligibleReason?: string;
+  bookingId?: string;
+  bookingCode?: string;
+  tripStatus?: string;
 };
 
 export type PartnerQR = {
@@ -34,31 +44,64 @@ export type PartnerQR = {
 
 function stageOf(r: any): RefStage {
   const statusUpper = String(r?.status || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
-  const amount = Number(r?.commissionAmount ?? r?.rewardAmount) || 0;
-  if (['REWARDED', 'CREDITED', 'PAID', 'REWARD_CREDITED', 'COMPLETED_REWARDED'].includes(statusUpper) || (amount > 0 && statusUpper !== 'PROCESSING' && statusUpper !== 'BOOKED' && statusUpper !== 'ONGOING')) {
-    return 'credited';
+  const tripUpper = String(r?.tripStatus || r?.bookingStatus || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  const explicitIneligible =
+    r?.eligibleForEarning === false ||
+    ['INELIGIBLE', 'NOT_ELIGIBLE', 'FRAUDULENT'].includes(statusUpper);
+
+  if (!explicitIneligible) {
+    const amount = Number(r?.commissionAmount ?? r?.rewardAmount) || 0;
+    if (
+      ['REWARDED', 'CREDITED', 'PAID', 'REWARD_CREDITED', 'COMPLETED_REWARDED'].includes(statusUpper) ||
+      (amount > 0 && !['PROCESSING', 'BOOKED', 'ONGOING', 'CANCELLED', 'CANCELED', 'INVITED', 'JOINED', 'REGISTERED'].includes(statusUpper))
+    ) {
+      return 'credited';
+    }
   }
 
-  const s = String(r?.tripStatus || r?.bookingStatus || r?.status || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
-  if (['REWARDED', 'CREDITED', 'PAID', 'REWARD_CREDITED', 'COMPLETED_REWARDED'].includes(s)) return 'credited';
-  if (['CANCELLED', 'CANCELED', 'TRIP_CANCELLED', 'EXPIRED', 'REJECTED', 'NO_SHOW'].includes(s)) return 'cancelled';
-  if (['COMPLETED', 'TRIP_COMPLETED', 'PROCESSING', 'REWARD_PROCESSING', 'ELIGIBLE', 'PENDING_REWARD'].includes(s)) return 'processing';
-  if (['ONGOING', 'TRIP_ONGOING', 'IN_PROGRESS', 'ACTIVE', 'VEHICLE_HANDOVER', 'HANDED_OVER'].includes(s)) return 'ongoing';
-  if (['BOOKED', 'TRIP_BOOKED', 'CONFIRMED', 'UPCOMING'].includes(s)) return 'booked';
-  if (['JOINED', 'REGISTERED', 'SIGNED_UP', 'SIGNEDUP', 'ACTIVE_USER'].includes(s)) return 'registered';
-  return 'not_joined';
+  const s = tripUpper || statusUpper;
+  if (['CANCELLED', 'CANCELED', 'TRIP_CANCELLED', 'EXPIRED', 'REJECTED', 'NO_SHOW'].includes(s) || ['CANCELLED', 'CANCELED'].includes(statusUpper)) {
+    return 'cancelled';
+  }
+  if (['COMPLETED', 'TRIP_COMPLETED'].includes(s) || ['PROCESSING', 'REWARD_PROCESSING', 'ELIGIBLE', 'PENDING_REWARD', 'COMPLETED'].includes(statusUpper)) {
+    return explicitIneligible ? 'completed' : 'processing';
+  }
+  if (['ONGOING', 'TRIP_ONGOING', 'IN_PROGRESS', 'ACTIVE', 'VEHICLE_HANDOVER', 'HANDED_OVER'].includes(s)) {
+    return 'ongoing';
+  }
+  if (['BOOKED', 'TRIP_BOOKED', 'CONFIRMED', 'UPCOMING'].includes(s)) {
+    return 'booked';
+  }
+  if (['JOINED', 'REGISTERED', 'SIGNED_UP', 'SIGNEDUP', 'ACTIVE_USER'].includes(statusUpper)) {
+    return 'registered';
+  }
+  return r?.isBookedForOther ? 'booked' : 'not_joined';
 }
 
 export function normalizeReferral(r: any, i: number): Referral {
+  const statusUpper = String(r?.status || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  const eligibleForEarning = r?.eligibleForEarning === false || ['INELIGIBLE', 'NOT_ELIGIBLE', 'FRAUDULENT'].includes(statusUpper) ? false : true;
+  const rawCommission = Math.max(0, Number(r?.commissionAmount ?? r?.rewardAmount ?? r?.estimatedCommission) || 0);
+
   return {
     id: String(r?.id || r?._id || r?.mobileNumber || i),
     name: String(r?.referredName || r?.name || 'Your friend').trim() || 'Your friend',
     mobile: r?.mobileNumber,
     stage: stageOf(r),
-    amount: Math.max(0, Number(r?.commissionAmount ?? r?.rewardAmount ?? r?.estimatedCommission) || 0),
+    amount: eligibleForEarning ? rawCommission : 0,
+    estimatedCommission: eligibleForEarning ? Math.max(0, Number(r?.estimatedCommission ?? rawCommission) || 0) : 0,
     joinedAt: r?.joinedAt || r?.registeredAt || (r?.status && String(r.status).toUpperCase() !== 'INVITED' ? r?.signupAt : undefined),
-    tripDate: r?.tripDate || r?.bookingDate || r?.completedAt || r?.tripCompletedAt,
+    tripDate: r?.tripDate || r?.bookingDate || r?.completedAt || r?.tripCompletedAt || r?.fromDate,
+    fromDate: r?.fromDate,
+    toDate: r?.toDate,
+    route: typeof r?.route === 'string' && r.route.trim() ? r.route.trim() : undefined,
     vehicleName: typeof r?.vehicleName === 'string' && r.vehicleName.trim() ? r.vehicleName.trim() : undefined,
+    isBookedForOther: Boolean(r?.isBookedForOther),
+    eligibleForEarning,
+    ineligibleReason: typeof r?.ineligibleReason === 'string' && r.ineligibleReason.trim() ? r.ineligibleReason.trim() : undefined,
+    bookingId: r?.bookingId ? String(r.bookingId) : undefined,
+    bookingCode: r?.bookingCode ? String(r.bookingCode) : undefined,
+    tripStatus: r?.tripStatus ? String(r.tripStatus) : undefined,
   };
 }
 
@@ -147,11 +190,80 @@ export function usePrefetchReferrals() {
 }
 
 const ORDER: RefStage[] = ['registered', 'booked', 'ongoing', 'processing', 'credited'];
+const BFO_ORDER: RefStage[] = ['booked', 'ongoing', 'processing', 'credited'];
 
-/** Design "Referral Status" timeline for one referral. */
+export function ineligibleReasonLabel(reason?: string): string {
+  switch (reason) {
+    case 'existing_customer':
+      return 'Existing MySawari customer';
+    case 'existing_customer_prior_bookings':
+      return 'Prior MySawari booking found';
+    case 'direct_enquiry_before_referral':
+      return 'Enquired directly before booking';
+    case 'already_referred':
+      return 'Already referred by someone else';
+    case 'already_rewarded':
+    case 'subsequent_booking':
+    case 'prior_booking':
+      return 'First-trip reward already claimed';
+    case 'same_device':
+      return 'Same device restriction applies';
+    case 'program_disabled':
+      return 'Referral reward inactive';
+    default:
+      return 'Does not qualify for referral reward';
+  }
+}
+
+/** Design "Referral Status" timeline for one referral or Book-for-Someone-Else trip. */
 export function referralSteps(ref: Referral): Step[] {
-  const reached = ref.stage === 'not_joined' ? -1 : ref.stage === 'cancelled' ? 1 : ORDER.indexOf(ref.stage);
   const reward = ref.amount > 0 ? `₹${ref.amount.toLocaleString('en-IN')} has been credited to your Wallet (withdrawable to bank account).` : 'Your commission has been credited to your Wallet (withdrawable to bank account).';
+
+  if (ref.isBookedForOther) {
+    if (ref.eligibleForEarning === false) {
+      if (ref.stage === 'cancelled') {
+        return [
+          { title: 'Trip booked', sub: 'Booked for someone else (not eligible for earning).', state: 'done' },
+          { title: 'Trip Cancelled', sub: 'This trip was cancelled.', state: 'error' },
+        ];
+      }
+      const started = ref.stage === 'ongoing' || ref.stage === 'completed';
+      const done = ref.stage === 'completed';
+      return [
+        { title: 'Trip booked', sub: 'Booked for someone else (not eligible for earning).', state: 'done' },
+        { title: 'Trip ongoing', sub: 'The vehicle has been handed over and the trip is underway.', state: started ? 'done' : 'todo' },
+        { title: 'Trip completed', sub: `The trip has been completed. ${ineligibleReasonLabel(ref.ineligibleReason)}.`, state: done ? 'done' : 'todo' },
+      ];
+    }
+
+    if (ref.stage === 'cancelled') {
+      return [
+        { title: 'Trip booked', sub: 'Booked for someone else. Your reward unlocks after trip completion.', state: 'done' },
+        { title: 'Trip Cancelled', sub: 'This trip was cancelled, so no reward was earned for it.', state: 'error' },
+      ];
+    }
+
+    const reachedBfo = BFO_ORDER.indexOf(ref.stage);
+    return [
+      { title: 'Trip booked', sub: 'Booked for someone else. Your reward unlocks after trip completion.', state: reachedBfo >= 0 ? 'done' : 'todo' },
+      { title: 'Trip ongoing', sub: 'The trip is underway. Your reward unlocks once the trip is completed.', state: reachedBfo >= 1 ? 'done' : 'todo' },
+      { title: 'Reward processing', sub: 'Trip completed! Your reward will be credited within 1–2 working days.', state: reachedBfo >= 2 ? 'done' : 'todo' },
+      { title: 'Reward credited', sub: reward, state: reachedBfo >= 3 ? 'success' : 'todo' },
+    ];
+  }
+
+  if (ref.eligibleForEarning === false) {
+    const tripReached = ref.stage === 'completed' ? 2 : ref.stage === 'ongoing' ? 2 : ref.stage === 'booked' ? 1 : 0;
+    const steps: Step[] = [
+      { title: 'Registered', sub: 'Your friend joined MySawari.', state: 'done' },
+      { title: 'Trip booked', sub: 'Your friend booked a trip.', state: tripReached >= 1 ? 'done' : 'todo' },
+      { title: 'Trip ongoing', sub: 'Trip progress.', state: tripReached >= 2 ? 'done' : 'todo' },
+      { title: 'Not eligible', sub: ineligibleReasonLabel(ref.ineligibleReason), state: 'error' },
+    ];
+    return steps;
+  }
+
+  const reached = ref.stage === 'not_joined' ? -1 : ref.stage === 'cancelled' ? 1 : ORDER.indexOf(ref.stage);
   const base: Step[] = [
     { title: 'Registered', sub: 'Your friend joined MySawari. Their reward unlocks after they complete their first eligible trip.', state: reached >= 0 ? 'done' : 'todo' },
     { title: 'Trip booked', sub: 'Your friend has booked a trip. Your reward is pending trip completion.', state: reached >= 1 ? 'done' : 'todo' },
@@ -169,12 +281,17 @@ export function referralSteps(ref: Referral): Step[] {
 
 /** One-line status under a referral (list) and above the timeline (detail). */
 export function referralNote(ref: Referral): { text: string; tone: 'green' | 'muted' } | null {
+  if (ref.eligibleForEarning === false) {
+    if (ref.stage === 'cancelled') return { text: 'Trip cancelled · Not eligible for earning', tone: 'muted' };
+    return { text: `Not eligible for earning · ${ineligibleReasonLabel(ref.ineligibleReason)}`, tone: 'muted' };
+  }
   switch (ref.stage) {
     case 'processing': return { text: 'Reward arriving in 1–2 working days', tone: 'green' };
     case 'credited': return { text: ref.amount > 0 ? `₹${ref.amount.toLocaleString('en-IN')} in Wallet (withdrawable)` : 'Credited to Wallet', tone: 'green' };
     case 'registered': return { text: "Hasn't booked a trip yet.", tone: 'muted' };
     case 'booked':
     case 'ongoing': return { text: 'Reward unlocks after trip completion.', tone: 'muted' };
+    case 'completed': return { text: 'Trip completed', tone: 'muted' };
     case 'cancelled': return { text: 'No reward earned · Trip cancelled', tone: 'muted' };
     default: return null;
   }
@@ -184,7 +301,7 @@ export function referralNote(ref: Referral): { text: string; tone: 'green' | 'mu
 export function tripLine(ref: Referral): string {
   const label = {
     not_joined: 'Not joined yet', registered: 'Trip Pending', booked: 'Trip Booked', ongoing: 'Trip Ongoing',
-    processing: 'Trip completed', credited: 'Trip completed', cancelled: 'Trip Cancelled',
+    processing: 'Trip completed', credited: 'Trip completed', completed: 'Trip completed', cancelled: 'Trip Cancelled',
   }[ref.stage];
   const d = ref.tripDate ? new Date(ref.tripDate) : null;
   return d && !isNaN(d.getTime()) && !['not_joined', 'registered'].includes(ref.stage)

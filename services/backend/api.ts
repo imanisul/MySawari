@@ -159,6 +159,114 @@ function placeLabel(place: any): string | undefined {
   return undefined;
 }
 
+function mapBookingRecordToSnapshot(b: any): BookingSnapshot {
+  // Booking dates are calendar days stored at UTC midnight — format them in UTC so the day never shifts.
+  const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const p = b.payment || {};
+  const days = b.totalDays || 1;
+  const totalAmount = asAmount(p.totalAmount);
+  const vehicleRent = asAmount(p.vehicleRent);
+  const memDiscount = asAmount(b.membershipDiscount ?? p.membershipDiscount ?? 0);
+  const rawCouponDiscount = b.couponDiscount !== undefined ? asAmount(b.couponDiscount) : (p.couponDiscount !== undefined ? asAmount(p.couponDiscount) : undefined);
+  const cashUsed = asAmount(b.sawariCashUsed ?? p.sawariCashUsed ?? b.sawariCashDiscount ?? p.sawariCashDiscount ?? 0);
+  const manualDiscount = asAmount(b.manualDiscount ?? p.manualDiscount ?? 0);
+  const couponCode = (b.couponCode || p.couponCode || '').trim() || undefined;
+
+  // Defensive calculation for couponDiscount if not explicitly provided
+  const couponDiscount = rawCouponDiscount !== undefined
+    ? rawCouponDiscount
+    : Math.max(0, asAmount(p.discountAmount) - memDiscount - cashUsed - manualDiscount);
+
+  // Derive base rental amount before discounts:
+  const dailyRateFromVeh = asAmount(b.vehicleId?.pricePerDay);
+  const baseFromDaily = dailyRateFromVeh > 0 ? dailyRateFromVeh * days : 0;
+  const rentalAmount = baseFromDaily > 0
+    ? baseFromDaily
+    : (totalAmount > vehicleRent ? totalAmount : (vehicleRent > 0 && couponDiscount > 0 ? vehicleRent + couponDiscount : (vehicleRent || totalAmount)));
+  const dailyRate = dailyRateFromVeh > 0 ? dailyRateFromVeh : (Math.round(rentalAmount / days) || 0);
+
+  const bookingPaid = asAmount(p.bookingAmountPaid);
+  const collected = asAmount(p.totalCollected);
+  const pickupName = placeLabel(b.pickup) || b.pickupLocationName;
+  const dropName = placeLabel(b.drop) || b.dropoffLocationName;
+  const hasBalance = p.balanceAmount !== undefined && p.balanceAmount !== null;
+
+  return {
+    id: b._id,
+    bookingCode: b.bookingCode,
+    status: normalizeBookingStatus(b.status),
+    vehicleId: b.vehicleId?._id || b.vehicleId,
+    vehicleName: ((b.vehicleId?.displayName && typeof b.vehicleId.displayName === 'string' && b.vehicleId.displayName.trim())
+      ? b.vehicleId.displayName.trim()
+      : (b.displayName || b.vehicleId?.vehicleName || b.vehicleName || 'Vehicle')).replace(/\s+\d{3,4}$/, '').trim() || 'Vehicle',
+    displayName: ((b.vehicleId?.displayName && typeof b.vehicleId.displayName === 'string' && b.vehicleId.displayName.trim())
+      ? b.vehicleId.displayName.trim()
+      : (b.displayName || b.vehicleId?.vehicleName || b.vehicleName || 'Vehicle')).replace(/\s+\d{3,4}$/, '').trim() || 'Vehicle',
+    pickupDate: fmt(b.fromDate),
+    returnDate: fmt(b.toDate),
+    rawEndDate: b.toDate,
+    pickupTime: b.pickupTime || undefined,
+    dropTime: b.dropTime || undefined,
+    rentalDays: days,
+    dailyRate,
+    rentalAmount,
+    distanceKm: 0,
+    ratePerKm: 0,
+    pickupLocationName: pickupName || 'Office',
+    dropoffLocationName: dropName || 'Office',
+    dropLocationName: dropName,
+    pickupCharge: asAmount(p.pickupCharge) || undefined,
+    dropCharge: asAmount(p.dropCharge) || undefined,
+    // Saved by the server since bookings record the driver option (older bookings have neither → Self Drive).
+    driverMode: b.driverMode || (asAmount(p.driverCharge) > 0 ? 'With Driver' : 'Self Drive'),
+    driverCharge: asAmount(p.driverCharge) || undefined,
+    fastagAmount: asAmount(p.fastagAmount) || undefined,
+    securityDeposit: asAmount(p.securityDeposit) || undefined,
+    couponCode,
+    couponDiscount,
+    membershipDiscount: memDiscount,
+    manualDiscount,
+    sawariCashUsed: cashUsed,
+    bookingAdvance: bookingPaid,
+    onlinePayableNow: bookingPaid,
+    totalCollected: collected || undefined,
+    // Balance as recorded; if it is missing, work it out from what has been collected.
+    remainingRentalAmount: hasBalance
+      ? asAmount(p.balanceAmount)
+      : Math.max(0, totalAmount - Math.max(collected, bookingPaid)),
+    customerName: b.customerName,
+    customerMobile: b.mobileNumber,
+    customerEmail: b.customerEmail,
+    isBookedForOther: Boolean(b.isBookedForOther),
+    bookedByCustomerId: b.bookedByCustomerId ? String(b.bookedByCustomerId) : undefined,
+    bookedByName: b.bookedByName,
+    bookedByMobile: b.bookedByMobile,
+    destination: b.destination,
+    createdAt: b.createdAt,
+    cancellationReason: b.cancellationReason,
+    cancellationFee: b.cancellationFee,
+    refundAmount: b.refundAmount,
+    refundStatus: b.refundStatus,
+    cancelledAt: b.cancelledAt,
+    pendingRefund: b.pendingRefund || undefined,
+    handoverOtp: b.handoverOtp ? {
+      otp: b.handoverOtp.otp,
+      status: b.handoverOtp.status || 'PENDING',
+      generatedAt: b.handoverOtp.generatedAt,
+      verifiedAt: b.handoverOtp.verifiedAt,
+      bypassedAt: b.handoverOtp.bypassedAt,
+    } : undefined,
+    extensions: (b.extensions || []).map((e: any) => ({
+      id: e._id,
+      daysToAdd: e.additionalDays,
+      newEndDate: e.newToDate,
+      additionalAmount: e.additionalAmount,
+      status: e.status, // 'pending', 'approved', 'rejected'
+      requestedAt: e.createdAt,
+    }))
+  } as BookingSnapshot;
+}
+
 import { calculateBookingPrice, buildQuoteFingerprint, QuoteParams, PricingQuote, COUPONS, Coupon, setCouponCatalog, upsertCouponInCatalog, canBuyPlan, MEMBERSHIP_PRICES } from './pricingEngine';
 import { bikeTransmissionFor } from '../../utils/bikeModels';
 import { Car, parseDayLabel, MIN_PUBLIC_REVIEW_RATING } from '../../utils/sawari';
@@ -1690,7 +1798,18 @@ export const API = {
 
   async getBooking(id: string): Promise<BookingSnapshot | null> {
     const bookings = await this.getAllBookings();
-    return bookings.find(b => b.id === id) || null;
+    const hit = bookings.find(b => b.id === id);
+    if (hit) return hit;
+
+    // Fallback for Book-for-Someone-Else bookings (excluded from booker's /my-bookings list)
+    try {
+      const response = await fetchWithAuth(`${BACKEND_URL}/bookings/${encodeURIComponent(id)}`);
+      const data = await response.json();
+      if (!response.ok || !data?.data || isUnpaidHold(data.data)) return null;
+      return mapBookingRecordToSnapshot(data.data);
+    } catch {
+      return null;
+    }
   },
 
   // ─── Ride Journey Tracking ───
@@ -1874,114 +1993,8 @@ export const API = {
 
       if (!response.ok) throw new Error(data.message || 'Failed to fetch bookings');
 
-      // Booking dates are calendar days stored at UTC midnight — format them in UTC so the day never shifts.
-      const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-
       // Map backend booking model to frontend BookingSnapshot
-      return (data.data || []).filter((b: any) => !isUnpaidHold(b)).map((b: any) => {
-        const p = b.payment || {};
-        const days = b.totalDays || 1;
-        const totalAmount = asAmount(p.totalAmount);
-        const vehicleRent = asAmount(p.vehicleRent);
-        const memDiscount = asAmount(b.membershipDiscount ?? p.membershipDiscount ?? 0);
-        const rawCouponDiscount = b.couponDiscount !== undefined ? asAmount(b.couponDiscount) : (p.couponDiscount !== undefined ? asAmount(p.couponDiscount) : undefined);
-        const cashUsed = asAmount(b.sawariCashUsed ?? p.sawariCashUsed ?? b.sawariCashDiscount ?? p.sawariCashDiscount ?? 0);
-        const manualDiscount = asAmount(b.manualDiscount ?? p.manualDiscount ?? 0);
-        const couponCode = (b.couponCode || p.couponCode || '').trim() || undefined;
-
-        // Defensive calculation for couponDiscount if not explicitly provided
-        const couponDiscount = rawCouponDiscount !== undefined
-          ? rawCouponDiscount
-          : Math.max(0, asAmount(p.discountAmount) - memDiscount - cashUsed - manualDiscount);
-
-        // Derive base rental amount before discounts:
-        const dailyRateFromVeh = asAmount(b.vehicleId?.pricePerDay);
-        const baseFromDaily = dailyRateFromVeh > 0 ? dailyRateFromVeh * days : 0;
-        const rentalAmount = baseFromDaily > 0
-          ? baseFromDaily
-          : (totalAmount > vehicleRent ? totalAmount : (vehicleRent > 0 && couponDiscount > 0 ? vehicleRent + couponDiscount : (vehicleRent || totalAmount)));
-        const dailyRate = dailyRateFromVeh > 0 ? dailyRateFromVeh : (Math.round(rentalAmount / days) || 0);
-
-        const bookingPaid = asAmount(p.bookingAmountPaid);
-        const collected = asAmount(p.totalCollected);
-        const pickupName = placeLabel(b.pickup) || b.pickupLocationName;
-        const dropName = placeLabel(b.drop) || b.dropoffLocationName;
-        const hasBalance = p.balanceAmount !== undefined && p.balanceAmount !== null;
-        return {
-          id: b._id,
-          bookingCode: b.bookingCode,
-          status: normalizeBookingStatus(b.status),
-          vehicleId: b.vehicleId?._id || b.vehicleId,
-          vehicleName: ((b.vehicleId?.displayName && typeof b.vehicleId.displayName === 'string' && b.vehicleId.displayName.trim())
-            ? b.vehicleId.displayName.trim()
-            : (b.displayName || b.vehicleId?.vehicleName || b.vehicleName || 'Vehicle')).replace(/\s+\d{3,4}$/, '').trim() || 'Vehicle',
-          displayName: ((b.vehicleId?.displayName && typeof b.vehicleId.displayName === 'string' && b.vehicleId.displayName.trim())
-            ? b.vehicleId.displayName.trim()
-            : (b.displayName || b.vehicleId?.vehicleName || b.vehicleName || 'Vehicle')).replace(/\s+\d{3,4}$/, '').trim() || 'Vehicle',
-          pickupDate: fmt(b.fromDate),
-          returnDate: fmt(b.toDate),
-          rawEndDate: b.toDate,
-          pickupTime: b.pickupTime || undefined,
-          dropTime: b.dropTime || undefined,
-          rentalDays: days,
-          dailyRate,
-          rentalAmount,
-          distanceKm: 0,
-          ratePerKm: 0,
-          pickupLocationName: pickupName || 'Office',
-          dropoffLocationName: dropName || 'Office',
-          dropLocationName: dropName,
-          pickupCharge: asAmount(p.pickupCharge) || undefined,
-          dropCharge: asAmount(p.dropCharge) || undefined,
-          // Saved by the server since bookings record the driver option (older bookings have neither → Self Drive).
-          driverMode: b.driverMode || (asAmount(p.driverCharge) > 0 ? 'With Driver' : 'Self Drive'),
-          driverCharge: asAmount(p.driverCharge) || undefined,
-          fastagAmount: asAmount(p.fastagAmount) || undefined,
-          securityDeposit: asAmount(p.securityDeposit) || undefined,
-          couponCode,
-          couponDiscount,
-          membershipDiscount: memDiscount,
-          manualDiscount,
-          sawariCashUsed: cashUsed,
-          bookingAdvance: bookingPaid,
-          onlinePayableNow: bookingPaid,
-          totalCollected: collected || undefined,
-          // Balance as recorded; if it is missing, work it out from what has been collected.
-          remainingRentalAmount: hasBalance
-            ? asAmount(p.balanceAmount)
-            : Math.max(0, totalAmount - Math.max(collected, bookingPaid)),
-          customerName: b.customerName,
-          customerMobile: b.mobileNumber,
-          customerEmail: b.customerEmail,
-          isBookedForOther: Boolean(b.isBookedForOther),
-          bookedByCustomerId: b.bookedByCustomerId ? String(b.bookedByCustomerId) : undefined,
-          bookedByName: b.bookedByName,
-          bookedByMobile: b.bookedByMobile,
-          destination: b.destination,
-          createdAt: b.createdAt,
-          cancellationReason: b.cancellationReason,
-          cancellationFee: b.cancellationFee,
-          refundAmount: b.refundAmount,
-          refundStatus: b.refundStatus,
-          cancelledAt: b.cancelledAt,
-          pendingRefund: b.pendingRefund || undefined,
-          handoverOtp: b.handoverOtp ? {
-            otp: b.handoverOtp.otp,
-            status: b.handoverOtp.status || 'PENDING',
-            generatedAt: b.handoverOtp.generatedAt,
-            verifiedAt: b.handoverOtp.verifiedAt,
-            bypassedAt: b.handoverOtp.bypassedAt,
-          } : undefined,
-          extensions: (b.extensions || []).map((e: any) => ({
-            id: e._id,
-            daysToAdd: e.additionalDays,
-            newEndDate: e.newToDate,
-            additionalAmount: e.additionalAmount,
-            status: e.status, // 'pending', 'approved', 'rejected'
-            requestedAt: e.createdAt,
-          }))
-        } as BookingSnapshot;
-      });
+      return (data.data || []).filter((b: any) => !isUnpaidHold(b)).map(mapBookingRecordToSnapshot);
     } catch (e: any) {
       if (__DEV__) console.warn('getAllBookings error:', e?.message);
       // Thrown, not []: an empty list here replaced the customer's real trips with "No upcoming trips"

@@ -76,27 +76,42 @@ export default function BookingDetailScreen() {
   const [updated, setUpdated] = useState<BookingSnapshot | null>(null);
   useEffect(() => { setUpdated(null); }, [allBookings]);
   const fromList = (allBookings || []).find((b) => b.id === id || (b as any)?._id === id || b.bookingCode === id) || null;
+  const { data: singleBooking, isLoading: singleLoading, isFetching: singleFetching, refetch: refetchSingle } = useQuery({
+    queryKey: ['booking', id],
+    queryFn: () => API.getBooking(String(id)),
+    enabled: !!id && isAuthenticated === true && !fromList,
+    staleTime: 3 * 1000,
+    refetchInterval: 5 * 1000,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+  });
   const fromLast =
     lastBooking && (lastBooking.id === id || (lastBooking as any)?._id === id || lastBooking.bookingCode === id)
       ? lastBooking
       : null;
+  const listOrSingle = fromList || singleBooking || null;
   const merged =
-    fromList && fromLast
+    listOrSingle && fromLast
       ? {
           ...fromLast,
-          ...fromList,
-          handoverOtp: fromList.handoverOtp?.otp ? fromList.handoverOtp : (fromLast.handoverOtp || fromList.handoverOtp),
+          ...listOrSingle,
+          handoverOtp: listOrSingle.handoverOtp?.otp ? listOrSingle.handoverOtp : (fromLast.handoverOtp || listOrSingle.handoverOtp),
         }
-      : (fromList || fromLast);
+      : (listOrSingle || fromLast);
   const snapshot: BookingSnapshot | null = updated && updated.id === id ? updated : merged;
-  const loading = (!!id && !snapshot && (listLoading || listFetching)) || isAuthenticated === null;
-  const setSnapshot = (b: BookingSnapshot | null) => { setUpdated(b); refetchBookings(); };
+  const loading = (!!id && !snapshot && (listLoading || listFetching || singleLoading || singleFetching)) || isAuthenticated === null;
+  const setSnapshot = (b: BookingSnapshot | null) => {
+    setUpdated(b);
+    refetchBookings();
+    if (!fromList && id) refetchSingle();
+  };
   useFocusEffect(
     React.useCallback(() => {
       if (id && isAuthenticated) {
         refetchBookings({ cancelRefetch: false });
+        if (!fromList) refetchSingle({ cancelRefetch: false });
       }
-    }, [id, isAuthenticated, refetchBookings])
+    }, [id, isAuthenticated, fromList, refetchBookings, refetchSingle])
   );
 
   const [showManage, setShowManage] = useState(false);
@@ -117,13 +132,19 @@ export default function BookingDetailScreen() {
   const handleBack = React.useCallback(() => {
     Haptics.selectionAsync();
     if (fromConfirmation === 'true') {
-      router.replace('/bookings');
+      const viewer10 = String(customer?.mobile || '').replace(/\D/g, '').slice(-10);
+      const rider10 = String(snapshot?.customerMobile || '').replace(/\D/g, '').slice(-10);
+      const isBookerViewingOther = Boolean(
+        snapshot?.isBookedForOther &&
+        ((viewer10 && rider10 && viewer10 !== rider10) || (customer?.id && snapshot?.bookedByCustomerId === customer.id))
+      );
+      router.replace(isBookerViewingOther ? '/referrals' : '/bookings');
     } else if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/bookings');
     }
-  }, [fromConfirmation, router]);
+  }, [fromConfirmation, router, customer?.id, customer?.mobile, snapshot?.isBookedForOther, snapshot?.customerMobile, snapshot?.bookedByCustomerId]);
 
   React.useEffect(() => {
     if (fromConfirmation !== 'true') return;

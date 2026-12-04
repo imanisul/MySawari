@@ -16,10 +16,16 @@ import { shouldPromptMembershipRating } from '@/services/rateApp';
 
 const FONT = { regular: 'PlusJakartaSans_400Regular', medium: 'PlusJakartaSans_500Medium', semibold: 'PlusJakartaSans_600SemiBold', bold: 'PlusJakartaSans_700Bold' };
 
-const NEXT = [
+const NEXT_SELF = [
   'Host contact details are available in your booking.',
   "We'll notify you about your booking and pickup instructions.",
   'You can extend, manage or cancel your trip from My Trips.',
+];
+
+const NEXT_BOOK_FOR_OTHER = [
+  'Booking & pickup details are available on the trip summary.',
+  "We've sent booking confirmation details directly to the rider.",
+  'Track live trip progress & referral rewards in My Referrals.',
 ];
 
 /**
@@ -35,9 +41,10 @@ export default function ConfirmationScreen() {
   const { pricingQuote } = useQuote();
   const [showRatingModal, setShowRatingModal] = React.useState(false);
 
-  // The new booking shows on Home and in My Trips straight away.
+  // The new booking shows on Home/My Trips (or My Referrals when booked for someone else) straight away.
   React.useEffect(() => {
     queryClient.invalidateQueries({ queryKey: ['bookings'] });
+    queryClient.invalidateQueries({ queryKey: ['referrals'] });
     queryClient.invalidateQueries({ queryKey: ['exclusive-offers'] }); // the booked flash-sale car shows "already claimed" / sold out at once
   }, [queryClient]);
 
@@ -97,18 +104,26 @@ export default function ConfirmationScreen() {
     if (targetId) {
       router.replace({ pathname: '/booking-detail', params: { id: targetId, fromConfirmation: 'true' } } as any);
     } else {
-      router.replace('/bookings');
+      router.replace(isBookedForOther ? '/referrals' : '/bookings');
     }
-  }, [effective, b, router]);
+  }, [effective, b, router, isBookedForOther]);
 
-  // Handle hardware back press: navigate directly to booking view instead of returning to payment/booking checkout
+  const openPrimary = React.useCallback(() => {
+    if (isBookedForOther) {
+      router.replace('/referrals');
+    } else {
+      openBooking();
+    }
+  }, [isBookedForOther, router, openBooking]);
+
+  // Handle hardware back press: navigate cleanly without returning to checkout
   React.useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      openBooking();
+      openPrimary();
       return true;
     });
     return () => sub.remove();
-  }, [openBooking]);
+  }, [openPrimary]);
 
   return (
     <BlurHost style={[styles.screen, { backgroundColor: p.page }]}>
@@ -149,7 +164,7 @@ export default function ConfirmationScreen() {
                 {Array.from({ length: 70 }, (_, i) => <View key={i} style={[styles.dash, { backgroundColor: p.deliveryBorder }]} />)}
               </View>
               <View style={{ gap: 10 }}>
-                {NEXT.map((t) => (
+                {(isBookedForOther ? NEXT_BOOK_FOR_OTHER : NEXT_SELF).map((t) => (
                   <View key={t} style={styles.nextRow}>
                     <View style={[styles.tick, { backgroundColor: p.green }]}>
                       <Feather name="check" size={10} color="#FFFFFF" />
@@ -174,8 +189,8 @@ export default function ConfirmationScreen() {
       <View pointerEvents="box-none" style={styles.footerWrap}>
         <View pointerEvents="none" style={styles.fade}><BottomBlur height={64} fadeTo={p.page} /></View>
         <View style={[styles.footer, { backgroundColor: p.page, borderTopColor: p.deliveryBorder, paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
-          <Pressable accessibilityRole="button" onPress={openBooking} style={({ pressed }) => [styles.cta, { backgroundColor: p.button }, pressed && { opacity: 0.85 }]}>
-            <Text style={styles.ctaText}>View my booking</Text>
+          <Pressable accessibilityRole="button" onPress={openPrimary} style={({ pressed }) => [styles.cta, { backgroundColor: p.button }, pressed && { opacity: 0.85 }]}>
+            <Text style={styles.ctaText}>{isBookedForOther ? 'Track in My Referrals' : 'View my booking'}</Text>
           </Pressable>
         </View>
       </View>

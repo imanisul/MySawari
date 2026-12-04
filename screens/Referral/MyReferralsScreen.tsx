@@ -15,7 +15,9 @@ const SHORT: Record<string, string> = {
   'Trip ongoing': 'On trip',
   'Reward processing': 'Processing',
   'Reward credited': 'Credited',
+  'Trip completed': 'Completed',
   'Trip Cancelled': 'Cancelled',
+  'Not eligible': 'Ineligible',
 };
 
 /** Small one-line tracker: a dot per stage joined by a line, filled up to where this friend has got to. */
@@ -60,10 +62,17 @@ export default function MyReferralsScreen() {
     }, [refetch])
   );
 
-  const completed = refs.filter((r) => r.stage === 'processing' || r.stage === 'credited').length;
+  const completed = refs.filter((r) => r.stage === 'processing' || r.stage === 'credited' || r.stage === 'completed').length;
   const earned = refs.reduce((s, r) => s + (r.stage === 'credited' ? r.amount : 0), 0);
 
   const meta = (r: Referral) => {
+    if (r.isBookedForOther) {
+      const parts: string[] = [];
+      if (r.vehicleName) parts.push(r.vehicleName);
+      parts.push(r.tripDate ? `Trip ${shortDay(r.tripDate)}` : 'Booked for guest');
+      if (r.bookingCode) parts.push(`#${r.bookingCode}`);
+      return parts.join('  •  ');
+    }
     if (r.stage === 'not_joined') return 'Not joined yet';
     const joined = r.joinedAt ? `Joined ${shortDay(r.joinedAt)}` : 'Joined MySawari';
     const parts: string[] = [];

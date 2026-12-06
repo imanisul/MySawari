@@ -183,17 +183,23 @@ export function isValidImageSource(source: any): boolean {
   return false;
 }
 
-export function LoadingImage({ onLoad, onError, recyclingKey, ...props }: ImageProps) {
+export type LoadingImageProps = ImageProps & {
+  fallbackSource?: ImageProps['source'];
+};
+
+export function LoadingImage({ onLoad, onError, recyclingKey, fallbackSource, ...props }: LoadingImageProps) {
   const colors = useColors();
   const { isDarkMode } = useSawari();
-  const valid = isValidImageSource(props.source);
+  const hasPrimary = isValidImageSource(props.source);
+  const hasFallback = isValidImageSource(fallbackSource);
+  const activeSource = hasPrimary ? props.source : (hasFallback ? fallbackSource : null);
 
-  if (!valid) {
+  if (!activeSource) {
     return <AnimatedVehiclePlaceholder colors={colors} isDark={isDarkMode} />;
   }
 
-  const srcKey = getSourceKey(props.source);
-  const isLocal = typeof props.source === 'number';
+  const srcKey = getSourceKey(activeSource);
+  const isLocal = typeof activeSource === 'number';
   const isAlreadyLoaded = isLocal || (srcKey ? loadedUris.has(srcKey) : false);
 
   const [ready, setReady] = useState(isAlreadyLoaded);
@@ -201,7 +207,7 @@ export function LoadingImage({ onLoad, onError, recyclingKey, ...props }: ImageP
   const [attempt, setAttempt] = useState(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  let optimizedSource = optimizeCloudinaryUrl(props.source);
+  let optimizedSource = optimizeCloudinaryUrl(activeSource);
 
   // Cache busting: append a retry query string so expo-image refetches the file without destroying the view.
   if (attempt > 0 && typeof optimizedSource === 'string') {
@@ -211,7 +217,7 @@ export function LoadingImage({ onLoad, onError, recyclingKey, ...props }: ImageP
   }
 
   useEffect(() => {
-    const isNowReady = typeof props.source === 'number' || (srcKey ? loadedUris.has(srcKey) : false);
+    const isNowReady = typeof activeSource === 'number' || (srcKey ? loadedUris.has(srcKey) : false);
     setReady(isNowReady);
     setFailed(false);
     setAttempt(0);
@@ -250,9 +256,13 @@ export function LoadingImage({ onLoad, onError, recyclingKey, ...props }: ImageP
         }}
       />
       {failed && (
-        <View style={[StyleSheet.absoluteFill, styles.failed, { backgroundColor: colors.muted }]} pointerEvents="none">
-          <Feather name="image" size={28} color={colors.mutedForeground} />
-        </View>
+        hasFallback && hasPrimary ? (
+          <Image source={fallbackSource} style={props.style} contentFit={props.contentFit ?? 'cover'} transition={120} />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, styles.failed, { backgroundColor: colors.muted }]} pointerEvents="none">
+            <Feather name="image" size={28} color={colors.mutedForeground} />
+          </View>
+        )
       )}
       {!ready && !failed && (
         <AnimatedVehiclePlaceholder colors={colors} isDark={isDarkMode} />

@@ -65,7 +65,7 @@ const TERMS_CLAUSES: Clause[] = [
         text: 'Standard Rental Package',
         sub: [
           'The rental period is the period confirmed in the booking.',
-          'Included distance: 300 km, subject to the package displayed at booking.',
+          'Included distance: 300 km for cars and 250 km for bikes and scooties, subject to the package displayed at booking.',
           'Additional distance: ₹75 per kilometre, or another rate explicitly displayed and accepted during booking.',
         ],
       },

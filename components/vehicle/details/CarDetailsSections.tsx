@@ -7,7 +7,7 @@ import Svg, { Defs, RadialGradient, Stop, Rect, Path, Circle } from 'react-nativ
 import { Image } from 'expo-image';
 import type { ImageSourcePropType } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useIsTopDeal, TOP_DEAL_KM, TOP_DEAL_EXTRA_KM_RATE } from './topDealKm';
+import { useIsTopDeal, TOP_DEAL_KM, TOP_DEAL_EXTRA_KM_RATE, oneDayKm } from './topDealKm';
 import * as Haptics from '@/utils/haptics';
 import { useQuery } from '@tanstack/react-query';
 import { PhotoViewer } from '@/components/common/PhotoViewer';
@@ -24,9 +24,8 @@ import { MembershipCelebration } from './MembershipSavedPopup';
 
 const MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=MySawari+-+Self+Drive+Car+Rental+Guwahati,+Kahilipara,+Assam';
 
-// Flat rule: every 1-day booking includes 300 km and bills extras at ₹5/km (owner's instruction, 2026-11-14);
+// A 1-day booking includes 300 km for a car, 250 km for a bike or scooty (oneDayKm) and bills extras at ₹5/km;
 // 2+ day bookings are unlimited (see screens/Support/PolicyScreen.tsx).
-const INCLUDED_KM_ONE_DAY = 300;
 const EXTRA_KM_RATE = 5;
 
 // ── Shared bits ───────────────────────────────────────────────────────────────
@@ -141,6 +140,7 @@ function MileageIcon({ source, size, p }: { source: ImageSourcePropType; size: n
 export function MileageLimits({ onAddDay, tripDays }: { onAddDay?: () => void; tripDays?: number } = {}) {
   const p = useDetailsPalette();
   const topDeal = useIsTopDeal();
+  const { selectedCar } = useSawari();
   const hasTrip = typeof tripDays === 'number' && tripDays >= 1;
   const oneDayOn = hasTrip && tripDays === 1;
   const multiDayOn = hasTrip && (tripDays as number) >= 2;
@@ -169,7 +169,7 @@ export function MileageLimits({ onAddDay, tripDays }: { onAddDay?: () => void; t
                   <Text style={[styles.mileTitle, { color: p.fg }]}>1-Day Booking</Text>
                   {oneDayOn && <View style={[styles.mileTag, { backgroundColor: p.navy }]}><Text style={styles.mileTagText}>Your booking</Text></View>}
                 </View>
-                <Text style={[styles.mileSub, { color: p.muted }]}>Incl. {INCLUDED_KM_ONE_DAY} km  •  Extra km at ₹{EXTRA_KM_RATE}/km.</Text>
+                <Text style={[styles.mileSub, { color: p.muted }]}>Incl. {oneDayKm(selectedCar?.type)} km  •  Extra km at ₹{EXTRA_KM_RATE}/km.</Text>
               </View>
             </View>
             <View style={styles.mileRow}>

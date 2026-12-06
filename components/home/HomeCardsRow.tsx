@@ -7,7 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import * as Haptics from '@/utils/haptics';
 import { formatCurrency } from '@/services/backend/pricingEngine';
-import { useDealCars, dealPricing, dealWhenLabel, nextIstHourMs } from '@/hooks/useDealCars';
+import { useDealCars, dealPricing, dealWhenLabel, nextIstHourMs, useOpenTopDeal } from '@/hooks/useDealCars';
 import HomeCardSunburst from '@/assets/images/home_card_sunburst.svg';
 import HomeDealsTitle from '@/assets/images/home_deals_title.svg';
 import { createUnscaled } from '@/utils/scaleText';
@@ -100,9 +100,12 @@ function DealsCard({ onAvailabilityChange, panRef }: { onAvailabilityChange: (av
     return () => runRef.current?.stop();
   }, [active, shown.length, runFrom]);
 
-  // On the car: hold = pause (carries on from the same spot on release); swipe left / right = next / previous car.
-  // A tap does nothing (no details page). This pan wins over the cards row's scroll (it waits for `panRef`).
-  const gesture = useMemo(() => Gesture.Pan()
+  // On the car: hold = pause (carries on from the same spot on release); swipe left / right = next / previous car
+  // (wrapping round, so every deal vehicle can be reached); quick tap = that car's details at its deal price.
+  // The pan wins over the cards row's scroll (it waits for `panRef`).
+  const openTopDeal = useOpenTopDeal();
+  const tapRef = useRef<() => void>(() => {});
+  const pan = useMemo(() => Gesture.Pan()
     .runOnJS(true)
     .withRef(panRef)
     .activeOffsetX([-10, 10])
@@ -116,6 +119,13 @@ function DealsCard({ onAvailabilityChange, panRef }: { onAvailabilityChange: (av
       }
     })
     .onFinalize(() => progress.stopAnimation((v) => runFrom(v))), [panRef, progress, runFrom]);
+  // A press longer than this, or one that moves, is a hold / swipe, never a tap.
+  const tap = useMemo(() => Gesture.Tap()
+    .runOnJS(true)
+    .maxDuration(350)
+    .maxDistance(10)
+    .onEnd((_e, success) => { if (success) tapRef.current(); }), []);
+  const gesture = useMemo(() => Gesture.Race(pan, tap), [pan, tap]);
 
   // Deals closed (8 AM – 2 PM) or nothing free until 8 AM: no card (no placeholder car).
   if (!shown.length) return null;
@@ -129,8 +139,10 @@ function DealsCard({ onAvailabilityChange, panRef }: { onAvailabilityChange: (av
   const seats = parseInt(String(car.seats || ''), 10);
   const specs = [car.transmission, car.fuel || car.fuelType, car.type === 'Bike' || !seats ? null : `${seats} seats`].filter(Boolean) as string[];
   const name = car.displayName || car.vehicleName || car.name || 'Vehicle';
-  const photo = car.images?.[0] || car.image;
+  const photo = car.images?.[0] || car.image || car.fallbackImage;
   const open = () => { Haptics.selectionAsync(); router.push('/top-deals'); };
+  // Read by the tap gesture (memoised once), so it always opens the car on screen now.
+  tapRef.current = () => { runRef.current?.stop(); openTopDeal(car, targetEndMs, nowMs); };
 
   return (
     <LinearGradient colors={['#6152D8', '#ADA4F4']} style={[styles.card, styles.dealsCard]}>
@@ -165,7 +177,14 @@ function DealsCard({ onAvailabilityChange, panRef }: { onAvailabilityChange: (av
         </View>
         <View style={{ gap: 6 }}>
           <GestureDetector gesture={gesture}>
-          <View accessible accessibilityLabel={`${name}, ${formatCurrency(price)} for ${hours} hours`} style={styles.booking}>
+          <View
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={`${name}, ${formatCurrency(price)} for ${hours} hours`}
+            accessibilityHint="Opens this deal's details"
+            onAccessibilityTap={() => tapRef.current()}
+            style={styles.booking}
+          >
             <Image source={photo} style={styles.carPhoto} contentFit="cover" transition={150} />
             {/* Frame 2147225778: 174 × 92, padding 2/4/4/0, gap 10 — [brand + name, specs] 2 apart (62), then the price (14) */}
             <View style={styles.bookingText}>

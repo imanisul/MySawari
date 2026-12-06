@@ -15,6 +15,7 @@ import { LoginBottomSheet } from '@/components';
 import { API, BookingSnapshot } from '@/services/backend/api';
 import { useSawari } from '@/context/SawariContext';
 import { useVehicles } from '@/hooks/useVehicles';
+import { getVehicleImage } from '@/utils/vehicleImages';
 import { bookingsQueryOptions } from '@/hooks/useHomeData';
 import { SUPPORT_PHONE, SUPPORT_WHATSAPP_URL } from '@/constants/support';
 import { CancelBookingSheet } from '@/components/booking/CancelBookingSheet';
@@ -286,7 +287,7 @@ export default function BookingDetailScreen() {
             />
           )}
 
-          <BookingCard booking={s} image={matchedCar?.image} />
+          <BookingCard booking={s} image={matchedCar?.image ?? (s.vehicleImage ? { uri: s.vehicleImage } : undefined) ?? (s.vehicleName ? getVehicleImage(s.vehicleName) : undefined)} />
 
           {(() => {
             const otherMeta = bookForOtherLabel(s, customer);

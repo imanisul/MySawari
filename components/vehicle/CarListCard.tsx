@@ -145,7 +145,7 @@ const CarListCardUI = React.memo(function CarListCardUI({ car, style, onCarPress
                 return (
                   <Pressable key={i} onPress={onCarPress} style={[{ width: itemW, height: '100%' }, many && { borderRadius: 8, overflow: 'hidden' }]}>
                     {shouldRender ? (
-                      <LoadingImage source={img} contentFit="cover" transition={150} recyclingKey={`${car.id}-${i}`} style={StyleSheet.absoluteFill} />
+                      <LoadingImage source={img} fallbackSource={car.fallbackImage} contentFit="cover" transition={150} recyclingKey={`${car.id}-${i}`} style={StyleSheet.absoluteFill} />
                     ) : (
                       <View style={[StyleSheet.absoluteFill, { backgroundColor: p.iconBg }]} />
                     )}

@@ -9,6 +9,7 @@ import {
   Share,
   Platform,
   TextInput,
+  Keyboard,
   RefreshControl,
   ActivityIndicator,
   NativeScrollEvent,
@@ -190,7 +191,14 @@ function VehicleCard({
         (car.seatingCapacity && car.seatingCapacity <= 2);
       const fallback = getVehicleImage(
         car.displayName || car.vehicleName || car.name || '',
-        isBike
+        isBike,
+        {
+          color: car.color,
+          model: car.model,
+          variant: car.variant,
+          vehicleType: car.vehicleType,
+          category: car.category,
+        }
       );
       if (fallback) list.push(fallback);
     }
@@ -271,7 +279,7 @@ function VehicleCard({
               {photos.map((src, i) => (
                 <Pressable key={i} onPress={onPress} style={[{ width: itemW, height: '100%' }, many && { borderRadius: 8, overflow: 'hidden' }]}>
                   {i === 0 || Math.abs(photoIndex - i) <= 1 ? (
-                    <LoadingImage source={src} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={`${car.id}-${i}`} transition={150} />
+                    <LoadingImage source={src} fallbackSource={car.fallbackImage} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={`${car.id}-${i}`} transition={150} />
                   ) : (
                     <View style={[StyleSheet.absoluteFill, styles.placeholderPhoto]} />
                   )}
@@ -602,12 +610,17 @@ export default function TopDealsScreen() {
                 onChangeText={setSearchQuery}
                 style={styles.searchBarInput}
                 returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+                spellCheck={false}
+                autoComplete="off"
+                onSubmitEditing={Keyboard.dismiss}
               />
             </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Open filters"
-              onPress={() => setShowFilterSheet(true)}
+              onPress={() => { Keyboard.dismiss(); setShowFilterSheet(true); }}
               style={styles.sortButton}
             >
               <TopDealsSortIcon />
@@ -638,13 +651,14 @@ export default function TopDealsScreen() {
           <ScrollView
             horizontal
             nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.quickFilterRow}
           >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Filter${activeFilterCount ? ` (${activeFilterCount} active)` : ''}`}
-              onPress={() => setShowFilterSheet(true)}
+              onPress={() => { Keyboard.dismiss(); setShowFilterSheet(true); }}
               style={[styles.filterChip, activeFilterCount > 0 && styles.filterChipActive]}
             >
               <TopDealsFilterIcon />

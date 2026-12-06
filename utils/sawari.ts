@@ -57,6 +57,7 @@ export type Car = {
 
   // New UI features
   images?: ImageSourcePropType[];
+  fallbackImage?: ImageSourcePropType;
   rating?: number;
   reviewCount?: number;
   description?: string;

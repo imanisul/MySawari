@@ -1043,7 +1043,7 @@ export function TopPickCard({ car, membership, onPress }: { car: Car & { availab
       style={({ pressed }) => [styles.pick, { backgroundColor: p.summary, borderColor: p.deliveryBorder }, pressed && { opacity: 0.9 }]}
     >
       <View style={[styles.pickImageWrap, { backgroundColor: p.iconBg, borderColor: p.deliveryBorder }]}>
-        <LoadingImage source={images[shown]} contentFit="cover" transition={250} recyclingKey={`${car.id}-${shown}`} style={StyleSheet.absoluteFill} />
+        <LoadingImage source={images[shown]} fallbackSource={car.fallbackImage} contentFit="cover" transition={250} recyclingKey={`${car.id}-${shown}`} style={StyleSheet.absoluteFill} />
         {!!tag && (
           <View style={[styles.pickTag, { backgroundColor: p.navy }]}>
             <Text style={styles.pickTagText}>Best for {tag}</Text>

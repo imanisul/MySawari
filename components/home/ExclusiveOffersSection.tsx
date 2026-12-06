@@ -23,6 +23,7 @@ import {
   isOfferLive,
   specificCarOf,
 } from '@/services/api/offers';
+import { getVehicleImage } from '@/utils/vehicleImages';
 import { ExclusiveOfferDetailModal } from '@/components/offers/ExclusiveOfferDetailModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -283,15 +284,11 @@ export function ExclusiveOffersSection({ layout = 'row' }: { layout?: 'row' | 'l
         : null) ||
       (Array.isArray(item.vehiclePrices) && item.vehiclePrices.length > 0
         ? vehicles.find((v: any) => String(v.id || v._id) === String(item.vehiclePrices![0].vehicleId))?.image
-        : null) ||
-      vehicles[0]?.image;
+        : null);
 
-    // A deal on specific cars shows that car's own photo; others use the deal's banner.
     const dealCar = specificCarOf(item, vehicles);
     const dealCarImage = dealCar?.image || dealCar?.images?.[0];
-    const fleetFallback = vehicles.find((v: any) => v?.image || (Array.isArray(v?.images) && v.images.length > 0))?.image || 'https://res.cloudinary.com/duyuzd9ra/image/upload/v1779773847/my-sawari/vehicles/vehicle-1779773846844-5b6cp5.jpg';
-    const imageUrl = dealCarImage || item.image?.url || item.image?.uri || vehicleImage || fleetFallback;
-
+    const fleetFallback = vehicles.find((v: any) => v?.image || (Array.isArray(v?.images) && v.images.length > 0))?.image;
     const rawVehicleName =
       (typeof item.vehicleId === 'object'
         ? (item.vehicleId?.displayName || item.vehicleId?.vehicleName || item.vehicleId?.name)
@@ -308,6 +305,11 @@ export function ExclusiveOffersSection({ layout = 'row' }: { layout?: 'row' | 'l
       (rawVehicleName && rawVehicleName !== 'Test vehicle' && rawVehicleName !== 'Test Vehicle')
         ? rawVehicleName
         : item.title || (isAllCars ? 'All Fleet Cars' : vehicles[0]?.name || 'Thar 2025 RWD');
+
+    const modelFallback = dealCar
+      ? getVehicleImage(dealCar.displayName || dealCar.vehicleName || dealCar.name || resolvedVehicleName, dealCar.type === 'Bike', { color: dealCar.color, model: dealCar.model, variant: dealCar.variant })
+      : getVehicleImage(resolvedVehicleName);
+    const imageUrl = dealCarImage || item.image?.url || item.image?.uri || vehicleImage || modelFallback || fleetFallback;
 
     return (
       <TouchableOpacity

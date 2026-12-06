@@ -147,7 +147,7 @@ export default function ConfirmationScreen() {
           <View style={[styles.card, { borderColor: p.deliveryBorder }]}>
             <Pressable onPress={openBooking} style={styles.carRow} accessibilityRole="button" accessibilityLabel="View booking details">
               <View style={[styles.carImage, { backgroundColor: p.iconBg }]}>
-                <LoadingImage source={selectedCar.image} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <LoadingImage source={selectedCar.image} fallbackSource={selectedCar.fallbackImage} style={StyleSheet.absoluteFill} contentFit="cover" />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 {!!selectedCar.manufacturer && <Text style={[styles.brand, { color: p.muted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{selectedCar.manufacturer}</Text>}

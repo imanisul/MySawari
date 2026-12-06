@@ -80,7 +80,7 @@ export function VehicleHeroGallery({ car }: { car: Car }) {
         >
           {images.map((img, i) => (
             <Pressable key={i} accessibilityLabel={`Photo ${i + 1} of ${images.length}`} onPress={openFullScreen} style={{ width: SLIDE_W, height: HEIGHT }}>
-              <LoadingImage source={img} style={styles.heroImage} contentFit="cover" transition={300} />
+              <LoadingImage source={img} fallbackSource={car.fallbackImage} style={styles.heroImage} contentFit="cover" transition={300} />
             </Pressable>
           ))}
         </ScrollView>
@@ -105,7 +105,7 @@ export function VehicleHeroGallery({ car }: { car: Car }) {
               onPress={() => goTo(i)}
               style={[styles.thumb, { backgroundColor: p.soft }]}
             >
-              <LoadingImage source={img} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+              <LoadingImage source={img} fallbackSource={car.fallbackImage} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
             </Pressable>
           ))}
         </View>

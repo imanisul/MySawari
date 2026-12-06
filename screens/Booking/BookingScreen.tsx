@@ -482,7 +482,7 @@ export default function BookingScreen() {
               {/* Car */}
               <View style={[styles.carCard, { borderColor: '#EAECF1' }]}>
                 <View style={[styles.carImage, { backgroundColor: p.iconBg }]}>
-                  <LoadingImage source={selectedCar.image} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+                  <LoadingImage source={selectedCar.image} fallbackSource={selectedCar.fallbackImage} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>

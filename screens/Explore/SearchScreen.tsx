@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { safeBack } from '@/utils/navigation';
 import { useTrackTripProgress } from '@/hooks/useTrackTripProgress';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -146,6 +146,7 @@ export default function SearchResultsScreen() {
 
   // ── Actions ──
   const openDates = useCallback(() => {
+    Keyboard.dismiss();
     Haptics.selectionAsync();
     router.push({ pathname: '/dates', params: { returnBack: 'true' } });
   }, [router]);
@@ -211,8 +212,13 @@ export default function SearchResultsScreen() {
             placeholderTextColor={p.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            returnKeyType="search"
-           style={[styles.searchText, { color: p.fg }]}
+returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+            spellCheck={false}
+            autoComplete="off"
+            onSubmitEditing={Keyboard.dismiss}
+            style={[styles.searchText, { color: p.fg }]}
           />
           {!!searchQuery && (
             <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityLabel="Clear search">
@@ -221,7 +227,7 @@ export default function SearchResultsScreen() {
           )}
         </View>
         <Pressable
-          onPress={() => { Haptics.selectionAsync(); setShowSort(true); }}
+          onPress={() => { Keyboard.dismiss(); Haptics.selectionAsync(); setShowSort(true); }}
           style={[styles.sortBtn, { borderColor: sort !== 'recommended' ? p.navy : p.segBorder, backgroundColor: sort !== 'recommended' ? p.navy : p.segOn }]}
           accessibilityRole="button"
           accessibilityLabel="Sort"
@@ -231,9 +237,9 @@ export default function SearchResultsScreen() {
       </View>
 
       {/* Filter chips */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ marginHorizontal: -16 }}>
+      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ marginHorizontal: -16 }}>
         <Pressable
-          onPress={() => { Haptics.selectionAsync(); setShowFilter(true); }}
+          onPress={() => { Keyboard.dismiss(); Haptics.selectionAsync(); setShowFilter(true); }}
           style={[styles.chip, styles.filterChip, { borderColor: activeFilterCount ? p.navy : p.border, backgroundColor: p.page }]}
           accessibilityRole="button"
           testID="filter-button"
@@ -291,9 +297,10 @@ export default function SearchResultsScreen() {
         </Pressable>
       </View>
 
-      <View style={[styles.fixedControls, { backgroundColor: p.page }]}>
+      {/* A tap on empty space here closes the keyboard (the list's own taps already do). */}
+      <Pressable accessible={false} onPress={Keyboard.dismiss} style={[styles.fixedControls, { backgroundColor: p.page }]}>
         {header}
-      </View> 
+      </Pressable>
 
       <FlatList
         data={isLoading || !slidIn ? [] : filteredCars}

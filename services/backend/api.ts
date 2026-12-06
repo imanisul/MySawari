@@ -13,6 +13,8 @@ export type BookingSnapshot = {
   status: string;
   vehicleId: string;
   vehicleName: string;
+  vehicleImage?: string;
+  displayName?: string;
   pickupDate: string;
   returnDate: string;
   rawEndDate?: string;
@@ -196,6 +198,12 @@ function mapBookingRecordToSnapshot(b: any): BookingSnapshot {
     bookingCode: b.bookingCode,
     status: normalizeBookingStatus(b.status),
     vehicleId: b.vehicleId?._id || b.vehicleId,
+    vehicleImage: (() => {
+      const rawUrl = (typeof b.vehicleImage === 'string' && b.vehicleImage.trim())
+        || (typeof b.vehicleId?.images?.[0]?.url === 'string' && b.vehicleId.images[0].url.trim())
+        || '';
+      return rawUrl ? plateSafeImageUrl(rawUrl) : undefined;
+    })(),
     vehicleName: ((b.vehicleId?.displayName && typeof b.vehicleId.displayName === 'string' && b.vehicleId.displayName.trim())
       ? b.vehicleId.displayName.trim()
       : (b.displayName || b.vehicleId?.vehicleName || b.vehicleName || 'Vehicle')).replace(/\s+\d{3,4}$/, '').trim() || 'Vehicle',
@@ -850,8 +858,21 @@ export const API = {
       // Bike type picked in the Operation App: Scooter = no gears (Automatic), Geared = Manual. Explore's Bikes / Scooters split uses this.
       const pickedBikeTransmission = /^scooter$/i.test(String(v.vehicleType || '').trim()) ? 'Automatic' : /^geared$/i.test(String(v.vehicleType || '').trim()) ? 'Manual' : null;
       const { getVehicleImage } = require('../../utils/vehicleImages');
-      const fallbackImage = getVehicleImage(v.vehicleName, isBike);
-      const hasImages = Array.isArray(v.images) && v.images.length > 0 && typeof v.images[0]?.url === 'string' && v.images[0].url;
+      const fallbackImage = getVehicleImage(
+        v.displayName || v.vehicleName || '',
+        isBike,
+        {
+          color: v.color,
+          model: v.model,
+          variant: v.variant,
+          vehicleType: v.vehicleType,
+          category: v.category,
+        }
+      );
+      const validRemoteUrls = (Array.isArray(v.images) ? v.images : [])
+        .map((img: any) => (typeof img === 'string' ? img : img?.url || img?.uri || '').trim())
+        .filter(Boolean);
+      const hasImages = validRemoteUrls.length > 0;
       const getFullUrl = (url: string) => {
         if (!url) return '';
         if (url.includes('/plate-safe/')) return url;
@@ -1036,8 +1057,9 @@ export const API = {
         category: isBike ? 'Bike' : inferCarBodyCategory(`${resolvedDisplayName} ${v.vehicleName || ''} ${v.model || ''}`, v.vehicleType, v.seatingCapacity),
         price: `₹${Number(v.pricePerDay)}`,
         perDay: Number(v.pricePerDay),
-        image: hasImages ? getFullUrl(v.images[0].url) : fallbackImage,
-        images: hasImages ? v.images.map((img: any) => getFullUrl(img.url)) : [fallbackImage],
+        image: hasImages ? getFullUrl(validRemoteUrls[0]) : fallbackImage,
+        images: hasImages ? validRemoteUrls.map((url: string) => getFullUrl(url)) : [fallbackImage],
+        fallbackImage,
         seats: `${v.seatingCapacity || (isBike ? 2 : 4)} seats`,
         // A bike's gearbox follows from its model (scooter / geared); hand-typed records had some wrong.
         transmission: (isBike ? pickedBikeTransmission || bikeTransmissionFor(resolvedDisplayName) || bikeTransmissionFor(v.vehicleName) : null) || v.transmission || 'Manual',

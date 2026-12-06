@@ -12,6 +12,7 @@ import { useVehicles } from '@/hooks/useVehicles';
 import { formatCurrency } from '@/services/backend/pricingEngine';
 import type { BookingSnapshot } from '@/services/backend/api';
 import { LoadingImage } from '@/components/common/LoadingImage';
+import { getVehicleImage } from '@/utils/vehicleImages';
 import { shortDate, tripTotal, driverLabel } from '@/components/booking/TripDetailParts';
 import { useDetailsPalette } from '@/components/vehicle/details/detailsPalette';
 import { ScreenHeader, PF } from '@/components/profile/ProfileParts';
@@ -119,7 +120,7 @@ export default function RefundsScreen() {
           renderItem={({ item: b }) => {
             const t = bar(b);
             const days = b.rentalDays || 1;
-            const image = vehicles.find((v) => v.id === b.vehicleId)?.image;
+            const image = vehicles.find((v) => v.id === b.vehicleId)?.image ?? (b.vehicleImage ? { uri: b.vehicleImage } : undefined) ?? (b.vehicleName ? getVehicleImage(b.vehicleName) : undefined);
             const reason = stageOf(b) === 'rejected' ? b.pendingRefund?.rejectionReason : undefined;
             return (
               <Pressable

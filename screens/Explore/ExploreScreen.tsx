@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Platform, ScrollView, Pressable, StyleSheet, Text, View, TextInput } from 'react-native';
+import { FlatList, Keyboard, Platform, ScrollView, Pressable, StyleSheet, Text, View, TextInput } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from '@/utils/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -165,8 +165,9 @@ export default function ExploreScreen() {
     setFilters(EMPTY_FILTERS); setSort('recommended');
   };
 
+  // The bar sits outside the list, so a tap on its empty space must close the keyboard itself.
   const bar = (
-    <View style={{ backgroundColor: p.page }}>
+    <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ backgroundColor: p.page }}>
       <View style={styles.searchRow}>
         <View style={[styles.search, { borderColor: p.segBorder, backgroundColor: p.page }]}>
           <Feather name="search" size={20} color={p.muted} />
@@ -177,6 +178,11 @@ export default function ExploreScreen() {
             onChangeText={setSearchQuery}
             style={[styles.searchText, { color: p.fg }]}
             returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+            spellCheck={false}
+            autoComplete="off"
+            onSubmitEditing={Keyboard.dismiss}
           />
           {!!searchQuery && (
             <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityLabel="Clear search">
@@ -187,7 +193,7 @@ export default function ExploreScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Sort${sort !== 'recommended' ? ' (changed)' : ''}`}
-          onPress={() => { Haptics.selectionAsync(); setShowSortSheet(true); }}
+          onPress={() => { Keyboard.dismiss(); Haptics.selectionAsync(); setShowSortSheet(true); }}
           style={[styles.sortBtn, { borderColor: sort !== 'recommended' ? p.navy : p.segBorder, backgroundColor: sort !== 'recommended' ? p.navy : p.segOn }]}
         >
           <SortArrowsIcon color={sort !== 'recommended' ? p.onNavy : p.muted} />
@@ -211,11 +217,11 @@ export default function ExploreScreen() {
         })}
       </View>
 
-      <ScrollView ref={chipScroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <ScrollView ref={chipScroll} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Filter${activeFilterCount ? ` (${activeFilterCount} active)` : ''}`}
-          onPress={() => { Haptics.selectionAsync(); setShowFilterSheet(true); }}
+          onPress={() => { Keyboard.dismiss(); Haptics.selectionAsync(); setShowFilterSheet(true); }}
           style={[styles.chip, styles.filterChip, styles.filterChipFixed, { borderColor: activeFilterCount ? p.navy : p.segBorder, backgroundColor: p.segOn }]}
         >
           <FunnelIcon color={activeFilterCount ? p.navy : p.muted} size={16} />
@@ -236,7 +242,7 @@ export default function ExploreScreen() {
           );
         })}
       </ScrollView>
-    </View>
+    </Pressable>
   );
 
   const empty = isFetchingCars ? (

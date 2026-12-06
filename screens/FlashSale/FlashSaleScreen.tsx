@@ -40,6 +40,7 @@ import { FlashSaleScheduledHeader, SCHEDULED_HEADER_VIEW } from '@/components/ho
 import { FlashSaleSwipeCoach, hasSeenSwipeCoach, markSwipeCoachSeen } from '@/components/home/FlashSaleSwipeCoach';
 import { formatCurrency, MYSAWARI_HUB_NAME, upsertCouponInCatalog } from '@/services/backend/pricingEngine';
 import { BACKEND_URL } from '@/services/backend/api';
+import { getVehicleImage } from '@/utils/vehicleImages';
 import * as Haptics from '@/utils/haptics';
 import { LoginBottomSheet } from '@/components';
 import FsTitle from '@/assets/images/flash_sale/fs_title.svg';
@@ -497,7 +498,17 @@ export default function FlashSaleScreen() {
       return null;
     };
     const fleet: any = fleetVehicles.find((fv: any) => String(fv.id ?? fv._id) === String(car?.id));
-    return pick(car?.images?.[0]) ?? pick(car?.image) ?? pick(fleet?.images?.[0]) ?? pick(fleet?.image) ?? null;
+    const resolved = pick(car?.images?.[0]) ?? pick(car?.image) ?? pick(fleet?.images?.[0]) ?? pick(fleet?.image);
+    if (resolved) return resolved;
+    const rawName = car?.displayName || car?.vehicleName || car?.name || fleet?.displayName || fleet?.vehicleName || '';
+    const inferredBike = fleet?.type === 'Bike' || car?.category === 'bike' || (car?.seatingCapacity ? car.seatingCapacity <= 2 : undefined);
+    return getVehicleImage(rawName, inferredBike, {
+      color: car?.color || fleet?.color,
+      model: car?.model || fleet?.model,
+      variant: car?.variant || fleet?.variant,
+      vehicleType: car?.vehicleType || (fleet as any)?.vehicleType,
+      category: car?.category || fleet?.category,
+    });
   }, [fleetVehicles]);
 
   // The car's real name, as the dashboard has it.

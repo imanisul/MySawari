@@ -17,6 +17,7 @@ import { BookingSkeleton } from '@/components/loading/BookingSkeleton';
 import { bookingsQueryOptions } from '@/hooks/useHomeData';
 import { rise } from '@/components/common/motion';
 import { LoadingImage } from '@/components/common/LoadingImage';
+import { getVehicleImage } from '@/utils/vehicleImages';
 import { ExtendBookingSheet } from '@/components/booking/ExtendBookingSheet';
 import { ReviewModal, ReviewTrip } from '@/components/booking/ReviewModal';
 import { useDetailsPalette, DetailsPalette } from '@/components/vehicle/details/detailsPalette';
@@ -340,7 +341,7 @@ export default function BookingsScreen() {
                   booking={b}
                   viewerId={customer?.id}
                   viewerMobile={customer?.mobile}
-                  image={vehicleMap.get(b.vehicleId)?.image}
+                  image={vehicleMap.get(b.vehicleId)?.image ?? (b.vehicleImage ? { uri: b.vehicleImage } : undefined) ?? (b.vehicleName ? getVehicleImage(b.vehicleName) : undefined)}
                   canRate={b.status === 'COMPLETED' && !reviewed(b)}
                   onOpen={() => router.push(`/booking-detail?id=${b.id}` as any)}
                   onRate={() => setReviewTrip({ bookingId: b.id, carId: String(b.vehicleId), vehicleName: b.vehicleName })}
